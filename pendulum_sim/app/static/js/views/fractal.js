@@ -2,9 +2,10 @@
 
 import { api, decodeF32, download, runJob } from "../api.js";
 import { Heatmap } from "../charts.js";
-import { nanRGB, token } from "../palettes.js";
-import { cloneDeep, setConfig, state } from "../state.js";
-import { btn, check, fmt, fmtSig, h, panel, progressBar, section, select, slider, toast } from "../ui.js";
+import { nanRGB, rgba, token, tokenRGB } from "../palettes.js";
+import { configControls } from "../controls.js";
+import { bus, cloneDeep, setConfig, state } from "../state.js";
+import { btn, check, fmt, fmtSig, h, more, panel, progressBar, section, select, slider, toast, workspace } from "../ui.js";
 
 export const meta = { id: "fractal" };
 
@@ -30,50 +31,49 @@ export function mount(root) {
     w2: slider({ label: "ω₂(0) for all pixels", unit: "rad/s", min: -10, max: 10, step: 0.1, value: 0, digits: 2 }),
   };
   let progressive = true;
-  const cmap = select({ label: "Greyscale ramp", value: "auto", options: [["auto", "Theme (fg₄ → fg)"], ["gray-full", "Black → white"], ["gray-light", "White → black"]], onChange: () => repaint() });
+  const cmap = select({ label: "Ramp", value: "auto", options: [["auto", "Accent"], ["gray-full", "Neutral"], ["gray-light", "Neutral, inverted"]], onChange: () => repaint() });
   const logScale = check("Log colour scale", true, () => repaint());
   logScale.set(true);
   const inv = check("Invert colormap", false, () => repaint());
   const clip = slider({ label: "Percentile clip", min: 0, max: 0.2, step: 0.005, value: 0.01, digits: 3, onChange: () => repaint() });
-  const defBox = h("div", { class: "note", style: { fontSize: "12px" } }, OBS.first_flip.def);
+  const defBox = h("p", { class: "hint" }, OBS.first_flip.def);
   const prog = progressBar();
-  const status = h("div", { class: "faint mono", style: { fontSize: "11.5px" } });
+  const status = h("div", { class: "hint mono" });
   const runBtn = btn("Compute view", () => compute(), { cls: "primary" });
   const cancelBtn = btn("Cancel", () => job && job.cancel(), { cls: "sm", disabled: true });
   const histBox = h("div", { class: "btn-row" });
   const bmBox = h("div", { style: { display: "grid", gap: "4px" } });
-  const pick = h("div", { class: "faint", style: { fontSize: "12px" } }, "Click a pixel to inspect it.");
+  const pick = h("p", { class: "hint" }, "Click a pixel to inspect it.");
 
-  const left = h("div", { class: "panel col scroll" },
-    h("div", { class: "panel-body", style: { display: "grid", gap: "10px" } },
-      h("div", { class: "btn-row" }, runBtn, cancelBtn), prog, status,
-      check("Progressive refinement (¼-res preview first)", true, (v) => { progressive = v; })),
-    section("Map", true, S.obs, defBox, S.res, S.tmax, S.dt, S.w1, S.w2),
-    section("Colour", true, cmap, logScale, inv, clip),
-    section("Zoom movie", false, ...movieControls()),
-    h("div", { class: "panel-body faint", style: { fontSize: "11.5px" } },
-      "Drag to pan, scroll to zoom, Shift-drag to box-zoom; each view is recomputed, never just enlarged. Physical parameters come from the shared configuration. Intricate boundaries suggest sensitive dependence, but a picture is not a proof that a set is fractal."));
+  const base = configControls({ open: [], initial: false, numerics: false });
+  const left = h("div", { class: "panel" },
+    h("div", { class: "panel-body stack" },
+      S.obs, defBox, h("div", { class: "btn-row" }, runBtn, cancelBtn), prog, status),
+    section("Resolution & time", true, S.res, S.tmax, more("Solver and starting velocities", S.dt, S.w1, S.w2, check("Show a quarter-resolution preview first", true, (v) => { progressive = v; }))),
+    section("Colour", false, cmap, logScale, inv, clip),
+    base,
+    section("Zoom movie", false, ...movieControls()));
 
-  const mapBox = h("div", { style: { height: "100%", minHeight: "460px" } });
+  const mapBox = h("div", { style: { height: "100%" } });
   const hm = new Heatmap(mapBox, {
-    xlabel: "θ₁(0) [deg]", ylabel: "θ₂(0) [deg]", xname: "θ₁", yname: "θ₂", square: true, cls: "",
+    xlabel: "θ₁(0) [deg]", ylabel: "θ₂(0) [deg]", xname: "θ₁", yname: "θ₂", square: true, cls: "fill", empty: "Computing the first view…",
     onPick: (x, y, v) => showPick(x, y, v),
     onBox: (xr, yr) => { pushView([xr, yr]); compute(); },
     onPan: (dx, dy) => { const [xr, yr] = view; pushView([[xr[0] + dx, xr[1] + dx], [yr[0] + dy, yr[1] + dy]], true); compute(); },
     onZoom: (x, y, f) => { const [xr, yr] = view; pushView([[x + (xr[0] - x) * f, x + (xr[1] - x) * f], [y + (yr[0] - y) * f, y + (yr[1] - y) * f]], true); debounceCompute(); },
   });
-  hm.el.style.height = "100%";
-  const centre = h("div", { class: "col" }, h("div", { class: "panel", style: { flex: 1, padding: "10px", minHeight: "480px" } }, mapBox));
-  const right = h("div", { class: "col scroll inspector" },
+  const centre = h("div", {}, h("div", { class: "stage map-stage" }, mapBox),
+    h("p", { class: "hint" }, "Drag to pan, scroll to zoom, Shift-drag to box-zoom. Every view is recomputed, never just enlarged. Intricate boundaries suggest sensitive dependence; a picture does not prove that a set is fractal."));
+  const right = h("div", {},
     panel("Selected pixel", pick),
     panel("Zoom history", histBox),
-    panel("Bookmarks", h("div", { style: { display: "grid", gap: "8px" } }, btn("Bookmark this view", () => addBookmark(), { cls: "sm" }), bmBox)),
+    panel("Bookmarks", h("div", { class: "stack" }, btn("Bookmark this view", () => addBookmark(), { cls: "sm" }), bmBox)),
     panel("Export", h("div", { class: "btn-row" },
       btn("PNG (map pixels)", () => exportPNG(1), { cls: "sm" }), btn("PNG ×4", () => exportPNG(4), { cls: "sm" }),
       btn("PNG with axes", () => hm.canvas.toBlob((b) => download(b, "chaos-map-figure.png")), { cls: "sm" }),
       btn("CSV", () => exportCSV(), { cls: "sm" }))));
-  root.classList.add("fill");
-  root.append(h("div", { class: "layout-3" }, left, centre, right));
+  const ws = workspace(root, { id: "fractal", left, centre, right, rightLabel: "Pixel & views" });
+  const offTheme = bus.on("theme", () => repaint());
 
   let view = [[-180, 180], [-180, 180]];
   const history = [view];
@@ -138,7 +138,7 @@ export function mount(root) {
 
   function showPick(x, y, v) {
     const o = OBS[S.obs.get()];
-    hm.overlay = [{ type: "cross", x, y, color: token("fg") }];
+    hm.overlays = [{ type: "cross", x, y, color: token("fg") }];
     hm.draw();
     pick.innerHTML = "";
     pick.append(h("dl", { class: "kv" },
@@ -158,7 +158,7 @@ export function mount(root) {
   function renderBookmarks() {
     bmBox.innerHTML = "";
     const bms = loadBookmarks();
-    if (!bms.length) bmBox.append(h("div", { class: "faint", style: { fontSize: "12px" } }, "No bookmarks yet."));
+    if (!bms.length) bmBox.append(h("p", { class: "hint" }, "No bookmarks yet."));
     bms.forEach((b, i) => bmBox.append(h("div", { class: "field-row" },
       h("button", { class: "btn ghost sm", type: "button", onclick: () => { S.obs.set(b.obs); view = b.view; pushView(b.view); compute(); } }, b.name),
       h("button", { class: "btn ghost sm", type: "button", "aria-label": "Delete bookmark", onclick: () => { const x = loadBookmarks(); x.splice(i, 1); localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(x)); renderBookmarks(); } }, "×"))));
@@ -224,7 +224,7 @@ export function mount(root) {
     }, { cls: "sm primary" });
     const stop = btn("Cancel", () => { cancel = true; }, { cls: "sm" });
     return [frames, factor, mres, fmtSel, h("div", { class: "btn-row" }, go, stop), mprog,
-      h("div", { class: "faint", style: { fontSize: "11.5px" } }, "Zooms toward the centre of the current view. Every frame is a new computation at its own zoom level.")];
+      h("p", { class: "hint" }, "Zooms toward the centre of the current view. Every frame is a new computation at its own zoom level.")];
   }
 
   function frameCanvas(data, nx, ny, xr, yr, z, size) {
@@ -232,14 +232,14 @@ export function mount(root) {
     tmp.style.cssText = `position:fixed;left:-9999px;width:${size}px;height:${size}px`;
     document.body.append(tmp);
     const off = new Heatmap(tmp, { square: true });
-    off.set(data, nx, ny, xr, yr, { cmap: cmap.get() === "auto" ? "gray" : cmap.get(), log: logScale.querySelector("input").checked, invert: inv.querySelector("input").checked, clip: clip.get(), nanColor: [0, 0, 0] });
+    off.set(data, nx, ny, xr, yr, { cmap: cmap.get(), log: logScale.querySelector("input").checked, invert: inv.querySelector("input").checked, clip: clip.get() });
     const c = document.createElement("canvas");
     c.width = size; c.height = size;
     const ctx = c.getContext("2d");
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(off.img, 0, 0, size, size);
-    ctx.fillStyle = "rgba(0,0,0,.75)"; ctx.fillRect(0, size - 26, size, 26);
-    ctx.fillStyle = "#ffffff"; ctx.font = "13px ui-monospace, monospace";
+    ctx.fillStyle = rgba(tokenRGB("panel"), 0.85); ctx.fillRect(0, size - 26, size, 26);
+    ctx.fillStyle = token("text"); ctx.font = `13px ${token("mono")}`;
     ctx.fillText(`${OBS[S.obs.get()].label} · zoom ${fmtSig(z, 3)}× · θ₁ ${fmt((xr[0] + xr[1]) / 2, 3)}°, θ₂ ${fmt((yr[0] + yr[1]) / 2, 3)}°`, 10, size - 9);
     off.destroy(); tmp.remove();
     return c;
@@ -248,5 +248,5 @@ export function mount(root) {
   renderHistory();
   renderBookmarks();
   compute();
-  return () => { if (job) job.cancel(); clearTimeout(timer); hm.destroy(); };
+  return () => { base.unsub(); ws.unsub(); offTheme(); if (job) job.cancel(); clearTimeout(timer); hm.destroy(); };
 }

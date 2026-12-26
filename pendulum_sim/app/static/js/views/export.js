@@ -1,11 +1,11 @@
 // Export Studio: frame-exact video/GIF export, image sequences, data and sharing.
 
 import { api, download } from "../api.js";
-import { DASHES, isLight, token } from "../palettes.js";
+import { DASHES, isLight, tokenIn } from "../palettes.js";
 import { PendulumRenderer } from "../renderer.js";
 import { runSimulation } from "../sim.js";
 import { bus, encodeShare, lerpAt, state } from "../state.js";
-import { btn, check, fmt, fmtSig, h, panel, progressBar, select, slider, textField, toast } from "../ui.js";
+import { btn, check, fmt, fmtSig, h, panel, progressBar, rangeFill, select, slider, textField, toast } from "../ui.js";
 
 export const meta = { id: "export" };
 
@@ -37,25 +37,26 @@ export function mount(root) {
     check("Energy graph inset", false, (v) => { opts.graph = v; preview(); }),
     check("Reproducibility stamp (config digest)", true, (v) => { opts.stamp = v; preview(); }));
   const prog = progressBar();
-  const status = h("div", { class: "faint mono", style: { fontSize: "11.5px" } });
+  const status = h("div", { class: "hint mono" });
   const goBtn = btn("Export", () => run(), { cls: "primary" });
   const cancelBtn = btn("Cancel", () => { cancelled = true; }, { cls: "sm", disabled: true });
   const est = h("div", { class: "faint", style: { fontSize: "12px" } });
   const previewCanvas = h("canvas", { style: { width: "100%", height: "100%", objectFit: "contain", display: "block" } });
-  const previewBox = h("div", { class: "stage", style: { minHeight: "420px", display: "grid", placeItems: "center" } }, previewCanvas);
+  const previewBox = h("div", { class: "stage" }, previewCanvas);
   const scrub = h("input", { type: "range", min: 0, max: 1000, value: 0, "aria-label": "Preview time" });
+  rangeFill(scrub);
   scrub.addEventListener("input", () => preview());
 
-  root.append(h("div", { class: "layout-2 wide-left" },
+  root.append(h("div", { class: "layout-2 wide-left full result-first" },
     h("div", { class: "col scroll" },
-      panel("Video & image export", h("div", { style: { display: "grid", gap: "10px" } }, fmtSel, preset, scale, fps, t0, t1, speed, quality, title, overlays,
+      panel("Video & image export", h("div", { class: "stack" }, fmtSel, preset, scale, fps, t0, t1, speed, quality, title, overlays,
         h("div", { class: "btn-row" }, goBtn, cancelBtn), prog, status, est,
-        h("div", { class: "faint", style: { fontSize: "11.5px" } }, "GIF/MP4/PNG frames are rendered offline at exact physical-time steps, so the output never drops or duplicates frames regardless of browser speed. Visual style, trail and camera come from the Studio settings."))),
-      panel("Data & sharing", h("div", { style: { display: "grid", gap: "8px" } },
+        h("p", { class: "hint" }, "GIF/MP4/PNG frames are rendered offline at exact physical-time steps, so the output never drops or duplicates frames regardless of browser speed. Visual style, trail and camera come from the Studio settings."))),
+      panel("Data & sharing", h("div", { class: "stack" },
         btn("CSV (all columns with units)", () => csv(), { cls: "sm" }),
         btn("Experiment bundle (.json)", () => bundle(), { cls: "sm" }),
         btn("Copy share link", () => share(), { cls: "sm" }),
-        h("div", { class: "faint", style: { fontSize: "11.5px" } }, "The share link encodes the configuration and visual style in the URL fragment: no server or account needed. Bundles include a reproducibility summary.")))),
+        h("p", { class: "hint" }, "The share link encodes the configuration and visual style in the URL fragment: no server or account needed. Bundles include a reproducibility summary.")))),
     h("div", { class: "col" }, previewBox, h("div", { class: "transport" }, h("span", { class: "faint" }, "Preview"), scrub))));
 
   let cancelled = false;
@@ -91,8 +92,8 @@ export function mount(root) {
     const r = new PendulumRenderer(sc, { fixedSize: [pw, H] });
     const bgName = state.visual.background === "white" || ((state.visual.background === "theme" || state.visual.background === "transparent") && isLight()) ? "white" : "black";
     const light = bgName === "white";
-    const ink = light ? { bg: "#ffffff", fg: "#000000", fg2: "#4a4a4a", fg3: "#8f8f8f", border: "#dadada" }
-      : { bg: "#000000", fg: "#ffffff", fg2: "#b0b0b0", fg3: "#6b6b6b", border: "#262626" };
+    const T = (n) => tokenIn(light ? "light" : "dark", n);
+    const ink = { bg: T("stage"), fg: T("fg"), fg2: T("fg-2"), fg3: T("fg-3"), border: T("border"), accent: T("accent") };
     const v = { ...state.visual, hud: false, background: bgName };
     v.trailWidth = (v.trailWidth || 2) * Math.max(1, Math.min(pw, H) / 720);
     r.setVisual(v);
@@ -109,15 +110,15 @@ export function mount(root) {
         ctx.drawImage(sc, 0, 0);
         const fi = t / s.dt;
         ctx.textBaseline = "top";
-        if (title.input.value) { ctx.fillStyle = ink.fg; ctx.font = `700 ${Math.round(46 * u)}px Inter, system-ui, -apple-system, sans-serif`; ctx.fillText(title.input.value, 40 * u, 36 * u); }
-        if (opts.timecode) { ctx.fillStyle = ink.fg; ctx.font = `${Math.round(28 * u)}px ui-monospace, Menlo, monospace`; ctx.fillText(`t = ${t.toFixed(2)} s${speed.get() !== 1 ? `  (${fmtSig(1 / speed.get(), 3)}× slow-mo)` : ""}`, 40 * u, (title.input.value ? 96 : 36) * u); }
+        if (title.input.value) { ctx.fillStyle = ink.fg; ctx.font = `700 ${Math.round(46 * u)}px ${T('font')}`; ctx.fillText(title.input.value, 40 * u, 36 * u); }
+        if (opts.timecode) { ctx.fillStyle = ink.fg; ctx.font = `${Math.round(28 * u)}px ${T('mono')}`; ctx.fillText(`t = ${t.toFixed(2)} s${speed.get() !== 1 ? `  (${fmtSig(1 / speed.get(), 3)}× slow-mo)` : ""}`, 40 * u, (title.input.value ? 96 : 36) * u); }
         if (opts.params) {
           const c = s.config, p = c.physical;
           const lines = [`θ₁(0)=${c.initial.theta1_deg}°  θ₂(0)=${c.initial.theta2_deg}°`, `m=${p.m1}/${p.m2} kg  L=${p.L1}/${p.L2} m  g=${p.g} m/s²`, `${c.numerics.method.toUpperCase()}  E=${lerpAt(s.E, fi).toFixed(4)} J`];
-          ctx.fillStyle = ink.fg2; ctx.font = `${Math.round(22 * u)}px ui-monospace, Menlo, monospace`;
+          ctx.fillStyle = ink.fg2; ctx.font = `${Math.round(22 * u)}px ${T('mono')}`;
           lines.forEach((l, i) => ctx.fillText(l, 40 * u, pw === W ? H - (40 + (lines.length - i) * 30) * u : H - (40 + (lines.length - i) * 30) * u));
         }
-        if (opts.stamp) { ctx.fillStyle = ink.fg3; ctx.font = `${Math.round(16 * u)}px ui-monospace, monospace`; ctx.textAlign = "right"; ctx.fillText(`Double Pendulum Simulator · ${s.digest}`, pw - 24 * u, H - 34 * u); ctx.textAlign = "left"; }
+        if (opts.stamp) { ctx.fillStyle = ink.fg3; ctx.font = `${Math.round(16 * u)}px ${T('mono')}`; ctx.textAlign = "right"; ctx.fillText(`Double Pendulum Simulator · ${s.digest}`, pw - 24 * u, H - 34 * u); ctx.textAlign = "left"; }
         if (graph || opts.graph) drawGraph(ctx, graph ? [pw, 0, W - pw, H] : [W - 0.36 * W - 24 * u, 24 * u, 0.36 * W, 0.26 * H], t, u, ink);
         return out;
       },
@@ -136,7 +137,7 @@ export function mount(root) {
       if (sym) { const m = Math.max(Math.abs(lo), Math.abs(hi)) || 1; lo = -m; hi = m; }
       if (hi === lo) { hi += 1; lo -= 1; }
       const X = (tt) => x + pad + (tt / s.tEnd) * (w - 2 * pad), Y = (v) => oy + half - ((v - lo) / (hi - lo)) * half;
-      ctx.fillStyle = ink.fg2; ctx.font = `${Math.round(18 * u)}px Inter, system-ui, -apple-system, sans-serif`; ctx.fillText(label, x + pad, oy - 22 * u);
+      ctx.fillStyle = ink.fg2; ctx.font = `${Math.round(18 * u)}px ${tokenIn("dark", "font")}`; ctx.fillText(label, x + pad, oy - 22 * u);
       arrs.forEach((a, k) => {
         ctx.strokeStyle = cols[k]; ctx.lineWidth = 2 * u; ctx.setLineDash(arrs.length > 1 ? DASHES[k].map((d) => d * 2 * u) : []); ctx.beginPath();
         const step = Math.max(1, Math.floor(a.length / 1500));
@@ -146,8 +147,8 @@ export function mount(root) {
       ctx.setLineDash([]); ctx.strokeStyle = ink.fg; ctx.globalAlpha = 0.7; ctx.beginPath(); ctx.moveTo(X(t), oy); ctx.lineTo(X(t), oy + half); ctx.stroke(); ctx.globalAlpha = 1;
     };
     ctx.textBaseline = "alphabetic";
-    plot(y + pad + 10 * u, [s.E, s.T, s.V], [ink.fg, ink.fg2, ink.fg3], "Energy [J]: E solid · T dashed · V dotted");
-    plot(y + 2 * pad + half + 10 * u, [s.err], [ink.fg], `Energy error ${s.errKind}`, true);
+    plot(y + pad + 10 * u, [s.E, s.T, s.V], [ink.accent, ink.fg, ink.fg2], "Energy [J]: E solid · T dashed · V dotted");
+    plot(y + 2 * pad + half + 10 * u, [s.errChar], [ink.accent], `Energy error ${s.errCharKind}`, true);
     ctx.restore();
   }
 
@@ -301,4 +302,3 @@ function makeZip(files) {
   return new Blob([...parts, ...central, end.buffer], { type: "application/zip" });
 }
 
-void token;

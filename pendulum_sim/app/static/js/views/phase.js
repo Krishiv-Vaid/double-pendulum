@@ -2,7 +2,7 @@
 
 import { api, decodeBits, download, runJob } from "../api.js";
 import { LineChart, Plot3D, Scatter } from "../charts.js";
-import { distinct, paletteStops, rgba, sampler, token } from "../palettes.js";
+import { distinct, paletteStops, rgba, sampler, token, tokenRGB } from "../palettes.js";
 import { jumpTo, runSimulation, setPlaying } from "../sim.js";
 import { bus, clock, state } from "../state.js";
 import { btn, check, fmt, fmtSig, h, panel, progressBar, select, slider, toast } from "../ui.js";
@@ -40,28 +40,28 @@ function portraits(root) {
   let wrapAngles = true, colorTime = true;
   const axes = select({ label: "3D axes", value: "t1t2w2", options: [["t1t2w2", "θ₁, θ₂, ω₂"], ["t1w1w2", "θ₁, ω₁, ω₂"], ["t1t2w1", "θ₁, θ₂, ω₁"], ["t2w1w2", "θ₂, ω₁, ω₂"]], onChange: () => draw() });
   axes.input.style.width = "auto";
-  const ctrl = h("div", { class: "btn-row", style: { marginBottom: "12px" } },
+  const ctrl = h("div", { class: "btn-row", style: { marginBottom: "var(--sp-3)" } },
     check("Wrap angles to (−π, π]", true, (v) => { wrapAngles = v; draw(); }),
     check("Colour by elapsed time", true, (v) => { colorTime = v; draw(); }),
     axes.input,
     btn("Compute twin separation", () => twin(), { cls: "sm", tip: "Integrate a copy perturbed by 1e-8 rad in θ₁" }),
     btn("Export figure (PNG)", () => exportFigure(), { cls: "sm" }),
-    h("span", { class: "faint", style: { fontSize: "12px" } }, "Synchronized with the Playground clock — press Space to play."));
+    h("span", { class: "faint", style: { fontSize: "12px" } }, "Follows the shared clock: press Space to play."));
   const grid = h("div", { class: "grid-2" });
-  const mk = (title, xl, yl) => { const box = h("div", { class: "panel", style: { padding: "8px" } }); grid.append(box); return new Scatter(box, { title, xlabel: xl, ylabel: yl, cls: "tall", pointSize: 1.2 }); };
+  const mk = (title, xl, yl) => { const box = h("div", { class: "panel chart-card" }); grid.append(box); return new Scatter(box, { title, xlabel: xl, ylabel: yl, cls: "tall", pointSize: 1.2 }); };
   const p1 = mk("θ₁ vs ω₁", "θ₁ [rad]", "ω₁ [rad/s]");
   const p2 = mk("θ₂ vs ω₂", "θ₂ [rad]", "ω₂ [rad/s]");
   const p3 = mk("θ₁ vs θ₂ (configuration space)", "θ₁ [rad]", "θ₂ [rad]");
   const p4 = mk("ω₁ vs ω₂", "ω₁ [rad/s]", "ω₂ [rad/s]");
   const tgrid = h("div", { class: "grid-2" });
-  const lc = (title, yl) => { const box = h("div", { class: "panel", style: { padding: "8px" } }); tgrid.append(box); return new LineChart(box, { title, ylabel: yl, xlabel: "time [s]", cls: "tall", onClick: (t) => jumpTo(t) }); };
-  const cE = lc("Total energy E(t)", "J"), cTV = lc("Kinetic & potential energy", "J"), cA = lc("Angular accelerations", "rad/s²"), cV = lc("Lower-mass speed |v₂|", "m/s");
-  const cSep = lc("Separation from twin (ε = 1e-8 rad)", "log₁₀ d");
-  const box3 = h("div", { class: "panel", style: { padding: "8px" } });
+  const lc = (title, yl) => { const box = h("div", { class: "panel chart-card" }); tgrid.append(box); return new LineChart(box, { title, ylabel: yl, logY: title.startsWith("Separation"), empty: "Choose “Compute twin separation” above", xlabel: "time [s]", cls: "tall", onClick: (t) => jumpTo(t) }); };
+  const cE = lc("Total energy E(t) [J]"), cTV = lc("Kinetic & potential energy [J]"), cA = lc("Angular accelerations [rad/s²]"), cV = lc("Lower-mass speed |v₂| [m/s]");
+  const cSep = lc("Separation from a twin started 1e-8 rad away");
+  const box3 = h("div", { class: "panel chart-card" });
   tgrid.append(box3);
   const p3d = new Plot3D(box3, { cls: "tall" });
   root.append(ctrl, grid, h("div", { style: { height: "14px" } }), tgrid,
-    h("p", { class: "faint", style: { fontSize: "12px" } }, "The state space (θ₁, θ₂, ω₁, ω₂) is four-dimensional: every panel, including the 3D view, is a projection, not a complete picture."));
+    h("p", { class: "hint" }, "The state space (θ₁, θ₂, ω₁, ω₂) is four-dimensional: every panel, including the 3D view, is a projection, not a complete picture."));
 
   function data() {
     const s = state.sim;
@@ -69,34 +69,35 @@ function portraits(root) {
     return { s, th1: W(s.th1), th2: W(s.th2) };
   }
 
-  function groupsFor(x, y, head) {
+  function groupsFor(x, y) {
     // colour by time: split into 24 chunks with a palette gradient
-    const s = state.sim, n = x.length;
+    const n = x.length;
     const pal = sampler(paletteStops(state.visual.palette));
-    if (!colorTime) return [{ x, y, color: token("cyan"), alpha: 0.7, head, headColor: token("text") }];
+    if (!colorTime) return [{ x, y, color: token("accent"), alpha: 0.8, line: true }];
     const k = 24, out = [];
     for (let c = 0; c < k; c++) {
-      const a = Math.floor((c * n) / k), b = Math.floor(((c + 1) * n) / k);
-      out.push({ x: x.subarray(a, b), y: y.subarray(a, b), color: rgba(pal(c / (k - 1)), 1), alpha: 0.7 });
+      const a = Math.floor((c * n) / k), b = Math.min(n, Math.floor(((c + 1) * n) / k) + 1);
+      out.push({ x: x.subarray(a, b), y: y.subarray(a, b), color: rgba(pal(c / (k - 1)), 1), alpha: 0.8, line: true });
     }
-    out.push({ x: new Float64Array([x[head]]), y: new Float64Array([y[head]]), color: token("fg"), head: 0, headColor: token("fg") });
-    void s;
     return out;
   }
 
-  let headIdx = 0;
+  let headIdx = 0, cur = [];
+  const moveHeads = () => { for (const [p, x, y] of cur) p.setHeads([{ x: x[headIdx], y: y[headIdx] }]); };
   function draw() {
     if (!state.sim) return;
     const { s, th1, th2 } = data();
     headIdx = Math.min(s.n - 1, Math.round(clock.t / s.dt));
-    p1.set(groupsFor(th1, s.w1, headIdx), { xrange: wrapAngles ? [-Math.PI, Math.PI] : undefined });
-    p2.set(groupsFor(th2, s.w2, headIdx), { xrange: wrapAngles ? [-Math.PI, Math.PI] : undefined });
-    p3.set(groupsFor(th1, th2, headIdx), { xrange: wrapAngles ? [-Math.PI, Math.PI] : undefined });
-    p4.set(groupsFor(s.w1, s.w2, headIdx));
+    p1.set(groupsFor(th1, s.w1), { xrange: wrapAngles ? [-Math.PI, Math.PI] : undefined });
+    p2.set(groupsFor(th2, s.w2), { xrange: wrapAngles ? [-Math.PI, Math.PI] : undefined });
+    p3.set(groupsFor(th1, th2), { xrange: wrapAngles ? [-Math.PI, Math.PI] : undefined, yrange: wrapAngles ? [-Math.PI, Math.PI] : undefined, wrapY: wrapAngles });
+    p4.set(groupsFor(s.w1, s.w2));
+    cur = [[p1, th1, s.w1], [p2, th2, s.w2], [p3, th1, th2], [p4, s.w1, s.w2]];
+    moveHeads();
     cE.set([{ x: s.t, y: s.E, color: token("text"), label: "E" }]);
-    cTV.set([{ x: s.t, y: s.T, color: token("cyan"), label: "T" }, { x: s.t, y: s.V, color: token("pink"), label: "V" }]);
-    cA.set([{ x: s.t, y: s.a1, color: token("cyan"), label: "α₁" }, { x: s.t, y: s.a2, color: token("purple"), label: "α₂" }]);
-    cV.set([{ x: s.t, y: s.speed2, color: token("green"), label: "|v₂|" }]);
+    cTV.set([{ x: s.t, y: s.T, color: token("accent"), label: "T" }, { x: s.t, y: s.V, color: token("fg"), label: "V" }]);
+    cA.set([{ x: s.t, y: s.a1, color: token("accent"), label: "α₁" }, { x: s.t, y: s.a2, color: token("fg-2"), label: "α₂" }]);
+    cV.set([{ x: s.t, y: s.speed2, color: token("accent"), label: "|v₂|" }]);
     const pal = sampler(paletteStops(state.visual.palette));
     const pick = { t1: th1, t2: th2, w1: s.w1, w2: s.w2 };
     const keys = { t1t2w2: ["t1", "t2", "w2"], t1w1w2: ["t1", "w1", "w2"], t1t2w1: ["t1", "t2", "w1"], t2w1w2: ["t2", "w1", "w2"] }[axes.get()];
@@ -117,7 +118,7 @@ function portraits(root) {
         const a = wrap(r.theta1[i] - s.th1[i]), b = wrap(r.theta2[i] - s.th2[i]), e = tau * (r.omega1[i] - s.w1[i]), f = tau * (r.omega2[i] - s.w2[i]);
         d[i] = Math.log10(Math.max(1e-300, Math.hypot(a, b, e, f)));
       }
-      cSep.set([{ x: s.t.subarray(0, n), y: d, color: token("gold"), label: "log₁₀ d(t)" }]);
+      cSep.set([{ x: s.t.subarray(0, n), y: d, color: token("fg-2"), label: "log₁₀ d(t)" }]);
     } catch (e) { toast(e.message, "err"); }
   }
 
@@ -135,15 +136,11 @@ function portraits(root) {
 
   let tick = 0;
   cleanups.push(bus.on("sim", () => draw()), bus.on("frame", () => {
-    if (!state.sim || ++tick % 4) return;
+    if (!state.sim || ++tick % 2) return;
     const i = Math.min(state.sim.n - 1, Math.round(clock.t / state.sim.dt));
     if (i === headIdx) return;
     headIdx = i;
-    // update heads cheaply by re-setting only the head group
-    const { s, th1, th2 } = data();
-    const setHead = (p, x, y) => { const g = p.groups[p.groups.length - 1]; g.x = new Float64Array([x[i]]); g.y = new Float64Array([y[i]]); p.draw(); };
-    if (colorTime) { setHead(p1, th1, s.w1); setHead(p2, th2, s.w2); setHead(p3, th1, th2); setHead(p4, s.w1, s.w2); }
-    else for (const p of [p1, p2, p3, p4]) { p.groups[0].head = i; p.draw(); }
+    moveHeads();
     for (const c of [cE, cTV, cA, cV, cSep]) c.setCursor(clock.t);
     p3d.setHead(i);
   }));
@@ -163,14 +160,14 @@ function poincare(root) {
   const prog = progressBar();
   const runBtn = btn("Compute sections", () => run(), { cls: "primary" });
   const cancelBtn = btn("Cancel", () => job && job.cancel(), { cls: "sm", disabled: true });
-  const info = h("div", { class: "faint mono", style: { fontSize: "11.5px" } });
-  const plotBox = h("div", { class: "panel", style: { padding: "8px" } });
+  const info = h("div", { class: "hint mono" });
+  const plotBox = h("div", { class: "panel chart-card" });
   const sc = new Scatter(plotBox, { xlabel: "θ₂ (wrapped) [rad]", ylabel: "ω₂ [rad/s]", title: "Surface θ₁ = 0, crossing with ω₁ > 0", pointSize: 1.6, xrange: [-Math.PI, Math.PI] });
   sc.el.style.height = "560px";
   const legend = h("div", { class: "events" });
   root.append(h("div", { class: "layout-2", style: { height: "auto" } },
     h("div", { class: "col" },
-      panel("Experiment", h("div", { style: { display: "grid", gap: "10px" } }, E, nTraj, th2max, tmax, tol,
+      panel("Experiment", h("div", { class: "stack" }, E, nTraj, th2max, tmax, tol,
         check("Density map (all trajectories, one colour)", false, (v) => { density = v; if (last) show(last); }),
         h("div", { class: "btn-row" }, runBtn, cancelBtn), prog, info)),
       panel("Trajectories", legend),
@@ -179,7 +176,7 @@ function poincare(root) {
         h("div", {}, "All trajectories share one total energy, so their points live on the same 3D energy surface; the section reduces it to 2D."),
         h("div", {}, "Regular (quasi-periodic) motion traces closed curves: “islands”. Chaotic motion scatters points over a region: the “chaotic sea”. As E rises, islands shrink."),
         h("div", {}, "A scatter plot of sampled states is not a Poincaré section.")))),
-    h("div", { class: "col" }, plotBox, h("div", { class: "faint", style: { fontSize: "12px" } }, "Scroll to zoom, drag to pan, double-click to reset."))));
+    h("div", { class: "col" }, plotBox, h("p", { class: "hint" }, "Scroll to zoom, drag to pan, double-click to reset."))));
 
   let job = null, last = null;
   async function run() {
@@ -211,11 +208,11 @@ function spectra(root) {
   const thr = slider({ label: "Recurrence threshold ε", min: 0.02, max: 2, step: 0.01, value: 0.3, digits: 2, tip: "Pairs of states closer than ε (wrapped dimensionless norm) are marked recurrent" });
   const pts = slider({ label: "Recurrence samples", min: 100, max: 800, step: 50, value: 400, digits: 0 });
   const go = btn("Analyse current simulation", () => run(), { cls: "primary" });
-  const sBox = h("div", { class: "panel", style: { padding: "8px" } });
+  const sBox = h("div", { class: "panel chart-card" });
   const rBox = h("div", { class: "panel", style: { padding: "8px", display: "grid", placeItems: "center" } });
   const ch = new LineChart(sBox, { title: "Amplitude spectrum of sin θ (Hann window)", xlabel: "frequency [Hz]", cls: "xl", xname: "f" });
   const rc = h("canvas", { width: 520, height: 520, style: { width: "min(520px, 100%)", aspectRatio: "1", imageRendering: "pixelated" } });
-  const rInfo = h("div", { class: "faint mono", style: { fontSize: "11.5px" } });
+  const rInfo = h("div", { class: "hint mono" });
   rBox.append(h("div", { style: { fontWeight: 600, fontSize: "12px" } }, "Recurrence plot R(i, j) = ‖yᵢ − yⱼ‖ < ε"), rc, rInfo);
   root.append(h("div", { class: "btn-row", style: { marginBottom: "12px" } }, go, thr, pts),
     h("div", { class: "grid-2" }, sBox, rBox),
@@ -224,13 +221,12 @@ function spectra(root) {
     try {
       const r = await api.post("/api/analysis", { config: state.config, threshold: thr.get(), points: pts.get(), fmax: 5 });
       const f = (a) => Float64Array.from(a, (v) => v ?? NaN);
-      ch.set([{ x: f(r.spectrum_theta1.f), y: f(r.spectrum_theta1.amp), color: token("cyan"), label: "sin θ₁", noMinMax: true },
-        { x: f(r.spectrum_theta2.f), y: f(r.spectrum_theta2.amp), color: token("pink"), label: "sin θ₂", noMinMax: true }]);
+      ch.set([{ x: f(r.spectrum_theta1.f), y: f(r.spectrum_theta1.amp), color: token("accent"), label: "sin θ₁", noMinMax: true },
+        { x: f(r.spectrum_theta2.f), y: f(r.spectrum_theta2.amp), color: token("fg"), label: "sin θ₂", noMinMax: true }]);
       const n = r.recurrence.n, bits = decodeBits(r.recurrence.bits, n);
       rc.width = n; rc.height = n;
       const ctx = rc.getContext("2d"), im = ctx.createImageData(n, n);
-      const light = document.documentElement.dataset.theme === "light";
-      const on = light ? [0, 0, 0] : [255, 255, 255], off = light ? [255, 255, 255] : [0, 0, 0];
+      const on = tokenRGB("accent"), off = tokenRGB("stage");
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
         const c = bits[(n - 1 - i) * n + j] ? on : off, o = (i * n + j) * 4;
         im.data[o] = c[0]; im.data[o + 1] = c[1]; im.data[o + 2] = c[2]; im.data[o + 3] = 255;

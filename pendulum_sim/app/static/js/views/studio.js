@@ -2,12 +2,12 @@
 
 import { api, download, runJob } from "../api.js";
 import { visualControls } from "../controls.js";
-import { isLight, paletteStops, rgba, sampler } from "../palettes.js";
+import { isLight, paletteStops, rgba, sampler, token, tokenIn } from "../palettes.js";
 import { PendulumRenderer } from "../renderer.js";
 import { runSimulation, setPlaying } from "../sim.js";
 import { Stage } from "../stage.js";
 import { bus, clock, setConfig, setVisual, state } from "../state.js";
-import { btn, check, fmt, h, panel, progressBar, select, slider, toast } from "../ui.js";
+import { btn, check, fmt, h, panel, progressBar, select, slider, toast, workspace } from "../ui.js";
 
 export const meta = { id: "studio" };
 
@@ -18,7 +18,7 @@ export const ART_SIZES = [
 
 export function mount(root) {
   const cleanups = [];
-  const vc = visualControls({ full: true, open: ["palette", "particles", "camera"] });
+  const vc = visualControls({ full: true, open: ["palette"] });
 
   // --- art generator
   const objectives = [["complexity", "High visual complexity"], ["coverage", "Maximum trail coverage"], ["symmetry", "Symmetrical-looking"],
@@ -29,11 +29,11 @@ export function mount(root) {
   const dur = slider({ label: "Duration", unit: "s", min: 5, max: 60, step: 1, value: 30, digits: 0 });
   let randPhys = false;
   const prog = progressBar();
-  const cands = h("div", { class: "grid-auto", style: { gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))" } });
+  const cands = h("div", { class: "grid-auto", style: { "--min": "150px" } });
   let job = null;
   const runBtn = btn("Generate candidates", () => generate(), { cls: "primary" });
   const cancelBtn = btn("Cancel", () => job && job.cancel(), { cls: "sm", disabled: true });
-  const gen = panel("Chaos Art Generator", h("div", { style: { display: "grid", gap: "10px" } },
+  const gen = panel("Chaos Art Generator", h("div", { class: "stack" },
     obj, nCand, seed, dur, check("Randomize m₂ and L₂ too", false, (v) => { randPhys = v; }),
     h("div", { class: "btn-row" }, runBtn, cancelBtn), prog,
     h("div", { class: "faint", style: { fontSize: "11.5px" } },
@@ -56,7 +56,7 @@ export function mount(root) {
     const cv = h("canvas", { width: 300, height: 300, class: "thumb", style: { aspectRatio: "1" } });
     const ctx = cv.getContext("2d");
     const light = isLight();
-    ctx.fillStyle = light ? "#fff" : "#000"; ctx.fillRect(0, 0, 300, 300);
+    ctx.fillStyle = token("stage"); ctx.fillRect(0, 0, 300, 300);
     const R = c.config.physical.L1 + c.config.physical.L2;
     const pal = sampler(paletteStops(state.visual.palette, null, light));
     ctx.globalCompositeOperation = light ? "source-over" : "lighter"; ctx.lineWidth = 1;
@@ -71,8 +71,8 @@ export function mount(root) {
     const m = c.metrics;
     return h("article", { class: "card" }, cv, h("div", { class: "card-body" },
       h("div", { class: "mono", style: { fontSize: "11px" } }, `score ${fmt(c.score, 3)}`),
-      h("div", { class: "faint", style: { fontSize: "11px" } }, `cov ${fmt(m.coverage, 2)} · sym ${fmt(m.symmetry, 2)} · loops ${fmt(m.loops, 0)}`),
-      h("div", { class: "faint mono", style: { fontSize: "11px" } }, `${fmt(c.config.initial.theta1_deg, 1)}° / ${fmt(c.config.initial.theta2_deg, 1)}°`),
+      h("p", { class: "hint" }, `cov ${fmt(m.coverage, 2)} · sym ${fmt(m.symmetry, 2)} · loops ${fmt(m.loops, 0)}`),
+      h("div", { class: "hint mono" }, `${fmt(c.config.initial.theta1_deg, 1)}° / ${fmt(c.config.initial.theta2_deg, 1)}°`),
       btn("Use", () => { setConfig({ ...c.config, name: `Art: ${obj.get()} #${seed.get()}` }); setVisual({ trail: "exposure" }); setPlaying(true); }, { cls: "sm primary" })));
   }
 
@@ -82,7 +82,7 @@ export function mount(root) {
   const tEnd = slider({ label: "Paint until T", unit: "s", min: 1, max: 120, step: 0.5, value: state.config.numerics.t_max, digits: 1 });
   let transparent = false, withPendulum = false;
   const artProg = progressBar();
-  const exportPanel = panel("High-resolution artwork", h("div", { style: { display: "grid", gap: "10px" } },
+  const exportPanel = panel("High-resolution artwork", h("div", { class: "stack" },
     size, artTrail, tEnd,
     check("Transparent background (PNG)", false, (v) => { transparent = v; }),
     check("Include pendulum", false, (v) => { withPendulum = v; }),
@@ -91,7 +91,7 @@ export function mount(root) {
       btn("Save to gallery", () => renderArt("gallery"), { cls: "sm" }),
       btn("SVG (vector)", () => renderSVG(), { cls: "sm", tip: "True vector paths of the computed trajectory" })),
     artProg,
-    h("div", { class: "faint", style: { fontSize: "11.5px" } }, "Artwork is painted from the stored samples of the current simulation. The exact configuration is attached in the gallery so every image can be reproduced.")));
+    h("p", { class: "hint" }, "Artwork is painted from the stored samples of the current simulation. The exact configuration is attached in the gallery so every image can be reproduced.")));
 
   function renderCanvas() {
     const s = state.sim;
@@ -151,7 +151,7 @@ export function mount(root) {
     }
     const w = ((state.visual.trailWidth || 2) * Math.max(1, Math.min(W, H) / 1080)).toFixed(2);
     const paths = buckets.map((b, k) => b.length ? `<path d="${b.join("")}" stroke="${rgba(pal(k / 47), 0.8)}"/>` : "").join("\n");
-    const bg = transparent ? "" : `<rect width="100%" height="100%" fill="${lightArt ? "#ffffff" : "#000000"}"/>`;
+    const bg = transparent ? "" : `<rect width="100%" height="100%" fill="${tokenIn(lightArt ? "light" : "dark", "stage")}"/>`;
     const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
 <!-- Double Pendulum Simulator · config digest ${s.digest} · lower-mass trajectory 0–${T.toFixed(2)} s -->
@@ -165,18 +165,16 @@ ${paths}
   }
 
   // --- stage
-  const centre = h("div", { class: "col stage-wrap" });
+  const centre = h("div", { class: "stage-wrap" });
   const stage = new Stage(centre, { draggable: false, hud: false });
   stage.redraw = () => stage.draw(clock.t, 0);
-  const playBtn = btn("Play / pause", () => setPlaying(!clock.playing), { cls: "sm" });
-  centre.append(h("div", { class: "transport" }, playBtn, btn("Restart", () => { clock.set(0); stage.r.resetEffects(); }, { cls: "sm" }),
-    btn("Screensaver", () => bus.emit("cmd:saver"), { cls: "sm", tip: "Fullscreen art loop (Esc to exit)" })));
-  centre.append(panel("Candidates", cands));
+  const playBtn = btn("Play / pause", () => setPlaying(!clock.playing), { cls: "primary" });
+  centre.append(h("div", { class: "transport" }, playBtn, btn("Restart", () => { clock.set(0); stage.r.resetEffects(); }, { cls: "ghost" }),
+    btn("Screensaver", () => bus.emit("cmd:saver"), { cls: "ghost", tip: "Fullscreen art loop (Esc to exit)" })));
 
-  const left = h("div", { class: "panel col scroll" }, vc);
-  const right = h("div", { class: "col scroll" }, gen, exportPanel);
-  root.classList.add("fill");
-  root.append(h("div", { class: "layout-3" }, left, centre, right));
+  const left = h("div", { class: "panel" }, vc);
+  const right = h("div", {}, exportPanel, gen, cands);
+  cleanups.push(workspace(root, { id: "studio", left, centre, right, leftLabel: "Style", rightLabel: "Create" }).unsub);
 
   cleanups.push(
     bus.on("sim", (s) => { stage.r.setBodies([s]); tEnd.set(s.tEnd); }),

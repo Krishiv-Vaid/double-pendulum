@@ -7,7 +7,7 @@ import { LocalClock, miniTransport } from "../controls.js";
 import { paletteStops, rgba, sampler, seriesStyle, token } from "../palettes.js";
 import { PendulumRenderer } from "../renderer.js";
 import { addPositions, bus, cloneDeep, setConfig, state } from "../state.js";
-import { btn, fmt, fmtSig, h, panel, progressBar, select, slider, toast } from "../ui.js";
+import { btn, field, fmt, fmtSig, h, panel, progressBar, select, slider, toast } from "../ui.js";
 
 export const meta = { id: "lab" };
 const F = (a) => Float64Array.from(a || [], (v) => (v === null ? NaN : v));
@@ -43,14 +43,14 @@ function jobButton(label, start) {
     run.disabled = false; cancel.disabled = true; prog.set(1);
   }, { cls: "primary" });
   const cancel = btn("Cancel", () => { if (start.current) start.current.cancel(); }, { cls: "sm", disabled: true });
-  return h("div", { style: { display: "grid", gap: "8px" } }, h("div", { class: "btn-row" }, run, cancel), prog);
+  return h("div", { class: "stack" }, h("div", { class: "btn-row" }, run, cancel), prog);
 }
 
 // ---------------------------------------------------------------- integrators
 function integrators(root) {
   const tmax = slider({ label: "Horizon", unit: "s", min: 2, max: 60, step: 1, value: 20, digits: 0 });
   const table = h("div");
-  const c1 = h("div", { class: "panel", style: { padding: "8px" } }), c2 = h("div", { class: "panel", style: { padding: "8px" } }), c3 = h("div", { class: "panel", style: { padding: "8px" } });
+  const c1 = h("div", { class: "panel chart-card" }), c2 = h("div", { class: "panel chart-card" }), c3 = h("div", { class: "panel chart-card" });
   const chE = new LineChart(c1, { title: "log₁₀ |energy error|", xlabel: "time [s]", cls: "tall", logY: true });
   const chD = new LineChart(c2, { title: "log₁₀ distance from DOP853 reference (rtol = 1e-13)", xlabel: "time [s]", cls: "tall", logY: true });
   const chC = new LineChart(c3, { title: "RK4 convergence: final-state error vs Δt (5 s horizon)", xlabel: "log₁₀ Δt", cls: "tall", logY: true, xname: "log₁₀Δt" });
@@ -62,9 +62,9 @@ function integrators(root) {
   };
   root.append(h("div", { class: "layout-2" },
     h("div", { class: "col" },
-      panel("Integrator showdown", h("div", { style: { display: "grid", gap: "10px" } }, tmax, jobButton("Run comparison", start),
-        h("div", { class: "faint", style: { fontSize: "12px" } }, "Runs the current configuration with RK4 at two steps and RK45/DOP853 at two tolerances each, against a DOP853 reference at rtol = atol = 1e-13. With damping or driving, the energy column is the energy-balance residual."))),
-      panel("Tolerance sweep", h("div", { style: { display: "grid", gap: "8px" } }, btn("Runtime vs tolerance (DOP853)", () => tolSweep(), { cls: "sm" }), tolBox)),
+      panel("Integrator showdown", h("div", { class: "stack" }, tmax, jobButton("Run comparison", start),
+        h("p", { class: "hint" }, "Runs the current configuration with RK4 at two steps and RK45/DOP853 at two tolerances each, against a DOP853 reference at rtol = atol = 1e-13. With damping or driving, the energy column is the energy-balance residual."))),
+      panel("Tolerance sweep", h("div", { class: "stack" }, btn("Runtime vs tolerance (DOP853)", () => tolSweep(), { cls: "sm" }), tolBox)),
       h("div", { class: "note warn" }, "Chaotic trajectories computed with different methods diverge eventually even when all of them are accurate: tiny round-off differences grow exponentially. Long-term divergence is not proof of incorrect integration. Judge accuracy by energy error, short-horizon agreement, and convergence as settings are refined.")),
     h("div", { class: "col" }, table, h("div", { class: "grid-2" }, c1, c2), c3)));
 
@@ -76,14 +76,14 @@ function integrators(root) {
       ...r.rows.map((x, i) => h("tr", {}, h("td", {}, h("span", { class: "dot", style: { background: pal[i % 6], display: "inline-block", marginRight: "6px" } }), x.label),
         h("td", { class: "num" }, `${fmt(x.runtime_s, 3)} s`), h("td", { class: "num" }, x.nfev),
         h("td", { class: "num" }, fmtSig(x.max_abs_rel_energy_error, 2)), h("td", { class: "num" }, fmtSig(x.max_abs_energy_error_char, 2)), h("td", { class: "num" }, fmtSig(x.final_state_difference, 2)), h("td", { class: "num" }, fmtSig(x.max_state_difference, 2))))),
-      h("div", { class: "faint", style: { fontSize: "11.5px", marginTop: "6px" } }, `Reference: ${r.reference_nfev} function evaluations. Distances use the wrapped dimensionless norm.`)));
+      h("p", { class: "hint" }, `Reference: ${r.reference_nfev} function evaluations. Distances use the wrapped dimensionless norm.`)));
     const labels = Object.keys(r.trajectories);
     chE.set(labels.map((l, i) => ({ x: F(r.trajectories[l].t), y: F(r.trajectories[l].log10_energy_error), color: pal[i % 6], label: l, width: 1.2 })));
     chD.set(labels.map((l, i) => ({ x: F(r.trajectories[l].t), y: F(r.trajectories[l].log10_distance), color: pal[i % 6], label: l, width: 1.2 })));
     const cv = r.convergence;
     const lx = cv.dt.map(Math.log10), ly = cv.error.map((e) => Math.log10(e));
     const ref = lx.map((x) => ly[ly.length - 1] + 4 * (x - lx[lx.length - 1]));
-    chC.set([{ x: lx, y: ly, color: token("cyan"), label: `observed order ${fmt(cv.observed_order, 2)}`, points: true, noMinMax: true },
+    chC.set([{ x: lx, y: ly, color: token("accent"), label: `observed order ${fmt(cv.observed_order, 2)}`, points: true, noMinMax: true },
       { x: lx, y: ref, color: token("text-3"), dash: [5, 4], label: "slope 4 reference", noMinMax: true }]);
   }
   async function tolSweep() {
@@ -104,11 +104,11 @@ function modes(root) {
   const ratio = select({ label: "Initial shape", value: "mode1", options: [["mode1", "Pure mode 1 (slow)"], ["mode2", "Pure mode 2 (fast)"], ["current", "Current θ₂/θ₁ ratio"]] });
   const tmax = slider({ label: "Horizon", unit: "s", min: 5, max: 60, step: 1, value: 20, digits: 0 });
   const info = h("div"), eq = h("div");
-  const cBox = h("div", { class: "panel", style: { padding: "8px" } }), eBox = h("div", { class: "panel", style: { padding: "8px" } });
+  const cBox = h("div", { class: "panel chart-card" }), eBox = h("div", { class: "panel chart-card" });
   const ch = new LineChart(cBox, { title: "Nonlinear (solid) vs linearized (dashed)", xlabel: "time [s]", ylabel: "angle [rad]", cls: "tall" });
   const chErr = new LineChart(eBox, { title: "max |θ_nonlinear − θ_linear| [rad]", xlabel: "time [s]", cls: "tall" });
   root.append(h("div", { class: "layout-2" },
-    h("div", { class: "col" }, panel("Small-angle comparison", h("div", { style: { display: "grid", gap: "10px" } }, amp, ratio, tmax, btn("Compare", () => run(), { cls: "primary" }))), info),
+    h("div", { class: "col" }, panel("Small-angle comparison", h("div", { class: "stack" }, amp, ratio, tmax, btn("Compare", () => run(), { cls: "primary" }))), info),
     h("div", { class: "col" }, h("div", { class: "grid-2" }, cBox, eBox), eq)));
   let nm = null;
   async function run() {
@@ -125,11 +125,11 @@ function modes(root) {
       if (!nm) { nm = r; if (ratio.get() !== "current") return run(); }
       nm = r;
       const m = r.normal_modes, cmp = r.comparison, t = F(cmp.t);
-      ch.set([{ x: t, y: F(cmp.theta1), color: token("cyan"), label: "θ₁" }, { x: t, y: F(cmp.theta2), color: token("pink"), label: "θ₂" },
-        { x: t, y: F(cmp.theta1_linear), color: token("cyan"), dash: [5, 4], alpha: 0.8 }, { x: t, y: F(cmp.theta2_linear), color: token("pink"), dash: [5, 4], alpha: 0.8 }]);
-      chErr.set([{ x: t, y: F(cmp.max_abs_error), color: token("gold"), label: "deviation" }]);
-      chErr.setHLines([{ y: (cmp.breakdown_threshold_deg * Math.PI) / 180, color: token("red"), label: `${cmp.breakdown_threshold_deg}° breakdown threshold` }]);
-      chErr.setMarkers(cmp.breakdown_t !== null ? [{ x: cmp.breakdown_t, label: "approximation breaks down", color: token("red") }] : []);
+      ch.set([{ x: t, y: F(cmp.theta1), color: token("accent"), label: "θ₁" }, { x: t, y: F(cmp.theta2), color: token("fg"), label: "θ₂" },
+        { x: t, y: F(cmp.theta1_linear), color: token("accent"), dash: [5, 4], alpha: 0.8 }, { x: t, y: F(cmp.theta2_linear), color: token("fg"), dash: [5, 4], alpha: 0.8 }]);
+      chErr.set([{ x: t, y: F(cmp.max_abs_error), color: token("fg-2"), label: "deviation" }]);
+      chErr.setHLines([{ y: (cmp.breakdown_threshold_deg * Math.PI) / 180, color: token("danger"), label: `${cmp.breakdown_threshold_deg}° breakdown threshold` }]);
+      chErr.setMarkers(cmp.breakdown_t !== null ? [{ x: cmp.breakdown_t, label: "approximation breaks down", color: token("danger") }] : []);
       info.innerHTML = "";
       info.append(panel("Normal modes (linearized about hanging rest)", h("div", {},
         h("table", { class: "data" }, h("tr", {}, h("th", {}, "mode"), h("th", {}, "ω [rad/s]"), h("th", {}, "f [Hz]"), h("th", {}, "T [s]"), h("th", {}, "θ₂/θ₁")),
@@ -142,7 +142,7 @@ function modes(root) {
             cc.name = `Normal mode ${k + 1}`;
             setConfig(cc); location.hash = "#/playground";
           }, { cls: "sm" }))),
-        h("p", { class: "faint", style: { fontSize: "12px" } }, `Max amplitude in this run: ${fmt(cmp.max_amplitude_deg, 1)}°. ${cmp.breakdown_t === null ? "The linear model stays within 2° over the whole horizon." : `Linear prediction deviates by more than 2° after ${fmt(cmp.breakdown_t, 2)} s.`}`))));
+        h("p", { class: "hint" }, `Max amplitude in this run: ${fmt(cmp.max_amplitude_deg, 1)}°. ${cmp.breakdown_t === null ? "The linear model stays within 2° over the whole horizon." : `Linear prediction deviates by more than 2° after ${fmt(cmp.breakdown_t, 2)} s.`}`))));
       eq.innerHTML = "";
       eq.append(panel("The four vertical equilibria (mod 2π)", h("table", { class: "data" },
         h("tr", {}, h("th", {}, "configuration"), h("th", {}, "V [J]"), h("th", {}, "eigenvalues of J"), h("th", {}, "classification")),
@@ -196,15 +196,15 @@ function landscape(root) {
         const a = V[j * n + i] - r.E0, b = V[j * n + i + 1] - r.E0, c = V[(j + 1) * n + i] - r.E0;
         if (a * b < 0 || a * c < 0) cont.push([-Math.PI + ((i + 0.5) / (n - 1)) * 2 * Math.PI, -Math.PI + ((j + 0.5) / (n - 1)) * 2 * Math.PI]);
       }
-      hm.overlay = [
+      hm.overlays = [
         { type: "points", pts: cont, color: token("fg"), r: 1.1, alpha: 0.9 },
-        { type: "path", pts: traj, color: token("cyan"), width: 1, alpha: 0.6 },
-        { type: "points", pts: r.equilibria.map((e) => [wrap0(e.theta1), wrap0(e.theta2), e.name]), color: token("gold"), r: 5 },
+        { type: "path", pts: traj, color: token("accent"), width: 1, alpha: 0.6 },
+        { type: "points", pts: r.equilibria.map((e) => [wrap0(e.theta1), wrap0(e.theta2), e.name]), color: token("fg-2"), r: 5 },
       ];
       hm.set(V, n, n, [-Math.PI, Math.PI], [-Math.PI, Math.PI], { cmap: "auto", unit: "V [J]", clip: 0 });
       info.innerHTML = "";
       info.append(panel("Equilibria", h("table", { class: "data" }, ...r.equilibria.map((e) => h("tr", {}, h("td", {}, e.name), h("td", { class: "num" }, `${fmt(e.potential_energy, 2)} J`), h("td", {}, e.classification)))),
-        h("p", { class: "faint", style: { fontSize: "12px" } }, `Current E₀ = ${fmt(r.E0, 3)} J. Equilibria at ±π appear on the map edges (θ = π ≡ −π).`)));
+        h("p", { class: "hint" }, `Current E₀ = ${fmt(r.E0, 3)} J. Equilibria at ±π appear on the map edges (θ = π ≡ −π).`)));
     } catch (e) { toast(e.message, "err"); }
   }
   const wrap0 = (a) => (a >= Math.PI - 1e-9 ? Math.PI - 1e-6 : a);
@@ -226,7 +226,7 @@ function lyapunov(root) {
     dmax: slider({ label: "Tolerated error δmax", min: 1e-3, max: 3, log: true, value: 0.5 }),
   };
   const out = h("div");
-  const cBox = h("div", { class: "panel", style: { padding: "8px" } }), lBox = h("div", { class: "panel", style: { padding: "8px" } });
+  const cBox = h("div", { class: "panel chart-card" }), lBox = h("div", { class: "panel chart-card" });
   const ch = new LineChart(cBox, { title: "Running finite-time estimate λ(t) [1/s]", xlabel: "time [s]", cls: "tall" });
   const chL = new LineChart(lBox, { title: "Local stretching rates ln(dₖ/d₀)/Δt [1/s]", xlabel: "time [s]", cls: "tall" });
   const scanBox = h("div"), valBox = h("div");
@@ -239,11 +239,11 @@ function lyapunov(root) {
   };
   root.append(h("div", { class: "layout-2" },
     h("div", { class: "col" },
-      panel("Estimator", h("div", { style: { display: "grid", gap: "10px" } }, P.method, P.tmax, P.dt, P.iv, P.d0, P.transient, jobButton("Estimate λ", start))),
-      panel("Predictability horizon", h("div", { style: { display: "grid", gap: "10px" } }, P.delta0, P.dmax, out)),
-      panel("Validation", h("div", { style: { display: "grid", gap: "8px" } }, btn("Validate on Lorenz-63", () => validate(), { cls: "sm" }), valBox))),
+      panel("Estimator", h("div", { class: "stack" }, P.method, P.tmax, P.dt, P.iv, P.d0, P.transient, jobButton("Estimate λ", start))),
+      panel("Predictability horizon", h("div", { class: "stack" }, P.delta0, P.dmax, out)),
+      panel("Validation", h("div", { class: "stack" }, btn("Validate on Lorenz-63", () => validate(), { cls: "sm" }), valBox))),
     h("div", { class: "col" }, h("div", { class: "grid-2" }, cBox, lBox),
-      panel("Sensitivity to estimator settings", h("div", { style: { display: "grid", gap: "8px" } },
+      panel("Sensitivity to estimator settings", h("div", { class: "stack" },
         btn("Run settings scan (12 estimates, 30 s each)", () => scan(), { cls: "sm" }), scanBox)),
       h("div", { class: "note" }, "A finite-time estimate depends on the averaging time, the initial condition and the norm; only the infinite-time limit is norm-independent. Treat it as a measured rate for this trajectory and these settings, not as a universal constant. Norm: Euclidean in (θ₁, θ₂, τω₁, τω₂), τ = √(L₁/g), angle differences wrapped."))));
   function horizon() {
@@ -253,14 +253,14 @@ function lyapunov(root) {
     out.append(h("div", { class: "stats" },
       h("div", { class: "stat" }, h("div", { class: "v" }, `${fmt(lastLam, 3)}`), h("div", { class: "l" }, "λ [1/s]")),
       h("div", { class: "stat" }, h("div", { class: "v" }, Number.isFinite(T) ? `${fmt(T, 1)} s` : "∞"), h("div", { class: "l" }, "T ≈ ln(δmax/δ₀)/λ"))),
-      h("div", { class: "faint", style: { fontSize: "11.5px", marginTop: "6px" } }, "Assumes errors grow exponentially at the average rate λ from the start: a rough scale, not a guarantee. Real growth fluctuates (see the local rates)."));
+      h("p", { class: "hint" }, "Assumes errors grow exponentially at the average rate λ from the start: a rough scale, not a guarantee. Real growth fluctuates (see the local rates)."));
   }
   P.delta0.addEventListener("change", horizon); P.dmax.addEventListener("change", horizon);
   function show(r) {
     lastLam = r.lambda;
-    ch.set([{ x: F(r.t), y: F(r.running), color: token("cyan"), label: `${r.method}` }]);
-    ch.setHLines([{ y: r.lambda, color: token("gold"), label: `λ ≈ ${fmt(r.lambda, 3)}` }, { y: 0, color: token("text-3") }]);
-    chL.set([{ x: F(r.t), y: F(r.local), color: token("purple"), width: 1 }]);
+    ch.set([{ x: F(r.t), y: F(r.running), color: token("accent"), label: `${r.method}` }]);
+    ch.setHLines([{ y: r.lambda, color: token("fg-2"), label: `λ ≈ ${fmt(r.lambda, 3)}` }, { y: 0, color: token("text-3") }]);
+    chL.set([{ x: F(r.t), y: F(r.local), color: token("fg-2"), width: 1 }]);
     horizon();
   }
   async function scan() {
@@ -268,7 +268,7 @@ function lyapunov(root) {
     try {
       const r = await runJob("lyapunov_scan", { config: state.config, t_max: 30 }).promise;
       scanBox.innerHTML = "";
-      scanBox.append(h("div", { class: "faint", style: { fontSize: "12px" } }, `mean ${fmt(r.mean, 3)} · std ${fmt(r.std, 3)} · range [${fmt(r.min, 3)}, ${fmt(r.max, 3)}] 1/s`),
+      scanBox.append(h("p", { class: "hint" }, `mean ${fmt(r.mean, 3)} · std ${fmt(r.std, 3)} · range [${fmt(r.min, 3)}, ${fmt(r.max, 3)}] 1/s`),
         h("table", { class: "data" }, h("tr", {}, h("th", {}, "method"), h("th", {}, "d₀"), h("th", {}, "interval [s]"), h("th", {}, "λ [1/s]")),
           ...r.rows.map((x) => h("tr", {}, h("td", {}, x.method), h("td", { class: "num" }, x.d0 === null ? "—" : fmtSig(x.d0, 1)), h("td", { class: "num" }, fmt(x.renorm_interval, 3)), h("td", { class: "num" }, fmt(x.lambda, 4))))));
     } catch (e) { scanBox.textContent = e.message; }
@@ -300,8 +300,8 @@ function sweeps(root) {
   const obs = select({ label: "Observable", value: "rotations", options: (state.meta ? state.meta.sweep_observables : ["rotations"]).map((o) => [o, { rotations: "Rotation count", first_flip: "First-flip time [s]", max_omega: "max |ω| [rad/s]", max_speed: "max |v₂| [m/s]", final_energy: "Final energy [J]" }[o] || o]) });
   const tmax = slider({ label: "Integration time", unit: "s", min: 1, max: 60, step: 0.5, value: 10, digits: 1 });
   const dt = slider({ label: "RK4 step", unit: "s", min: 1e-3, max: 0.02, log: true, value: 0.005 });
-  const info = h("div", { class: "faint mono", style: { fontSize: "11.5px" } });
-  const lineBox = h("div", { class: "panel", style: { padding: "8px" } }), heatBox = h("div", { class: "panel", style: { padding: "8px", height: "560px" } });
+  const info = h("div", { class: "hint mono" });
+  const lineBox = h("div", { class: "panel chart-card" }), heatBox = h("div", { class: "panel", style: { padding: "8px", height: "560px" } });
   const lc = new LineChart(lineBox, { cls: "xl", title: "" });
   const hm = new Heatmap(heatBox, {});
   hm.el.style.height = "100%";
@@ -319,7 +319,7 @@ function sweeps(root) {
     const xs = F(r.x);
     info.textContent = `${v.length} vectorized simulations in ${fmt(r.runtime_s, 2)} s (T = ${r.t_max} s, Δt = ${r.dt} s)`;
     lineBox.style.display = r.y_key ? "none" : ""; heatBox.style.display = r.y_key ? "" : "none";
-    if (!r.y_key) lc.set([{ x: xs, y: Float64Array.from(v), color: token("cyan"), points: xs.length < 80, noMinMax: true }], { xlabel: labels[r.x_key] || r.x_key, ylabel: obs.input.selectedOptions[0].text, xname: r.x_key });
+    if (!r.y_key) lc.set([{ x: xs, y: Float64Array.from(v), color: token("accent"), points: xs.length < 80, noMinMax: true }], { xlabel: labels[r.x_key] || r.x_key, ylabel: obs.input.selectedOptions[0].text, xname: r.x_key });
     else hm.set(v, r.shape[1], r.shape[0], [xs[0], xs[xs.length - 1]], [r.y[0], r.y[r.y.length - 1]], { xlabel: labels[r.x_key], ylabel: labels[r.y_key], cmap: "auto", unit: obs.input.selectedOptions[0].text, vname: r.observable, xname: r.x_key, yname: r.y_key });
   }
   function csv() {
@@ -331,9 +331,9 @@ function sweeps(root) {
     download(new Blob([lines.join("\n")], { type: "text/csv" }), "pendulum-sim-sweep.csv");
   }
   root.append(h("div", { class: "layout-2" },
-    h("div", { class: "col scroll" }, panel("Sweep setup", h("div", { style: { display: "grid", gap: "10px" } }, dim, xk, x0, x1, nx, yk, y0, y1, ny, obs, tmax, dt,
+    h("div", { class: "col scroll" }, panel("Sweep setup", h("div", { class: "stack" }, dim, xk, x0, x1, nx, yk, y0, y1, ny, obs, tmax, dt,
       jobButton("Run sweep", start), info, btn("Export CSV", csv, { cls: "sm" }),
-      h("div", { class: "faint", style: { fontSize: "11.5px" } }, "Parameters are broadcast as arrays through the vectorized equations, so a whole sweep is one batched RK4 run. Bounded at 6×10⁸ point-steps.")))),
+      h("p", { class: "hint" }, "Parameters are broadcast as arrays through the vectorized equations, so a whole sweep is one batched RK4 run. Bounded at 6×10⁸ point-steps.")))),
     h("div", { class: "col" }, lineBox, heatBox)));
   lineBox.style.display = "none";
   return () => { lc.destroy(); hm.destroy(); };
@@ -345,13 +345,13 @@ function advanced(root) {
   const cv = h("canvas");
   const stage = h("div", { class: "stage", style: { minHeight: "460px" } }, cv);
   const tr = miniTransport(lc);
-  const errBox = h("div", { class: "panel", style: { padding: "8px" } });
+  const errBox = h("div", { class: "panel chart-card" });
   const chErr = new LineChart(errBox, { title: "Relative energy error", compact: true });
   const model = select({ label: "Model", value: "nlink", options: [["nlink", "Triple / N-link pendulum"], ["pivot", "Moving suspension point"]], onChange: () => form() });
-  const formBox = h("div", { style: { display: "grid", gap: "10px" } });
+  const formBox = h("div", { class: "stack" });
   const note = h("div", { class: "note" });
   root.append(h("div", { class: "layout-2" },
-    h("div", { class: "col scroll" }, panel("Isolated advanced models", h("div", { style: { display: "grid", gap: "10px" } }, model, formBox)), note),
+    h("div", { class: "col scroll" }, panel("Isolated advanced models", h("div", { class: "stack" }, model, formBox)), note),
     h("div", { class: "col" }, stage, tr, errBox)));
   let anim = null;
   const ctx = cv.getContext("2d");
@@ -362,14 +362,14 @@ function advanced(root) {
       const n = slider({ label: "Links N", min: 2, max: 8, step: 1, value: 3, digits: 0 });
       const ang = h("input", { type: "text", value: "120, -10, 30" }), ms = h("input", { type: "text", value: "1, 1, 1" }), ls = h("input", { type: "text", value: "1, 1, 1" });
       const tmax = slider({ label: "Duration", unit: "s", min: 2, max: 60, step: 1, value: 20, digits: 0 });
-      formBox.append(n, h("div", { class: "field" }, h("label", {}, "Angles θᵢ(0) [deg]"), ang), h("div", { class: "field" }, h("label", {}, "Masses [kg]"), ms), h("div", { class: "field" }, h("label", {}, "Lengths [m]"), ls), tmax,
+      formBox.append(n, field("Angles θᵢ(0) [deg]", ang), field("Masses [kg]", ms), field("Lengths [m]", ls), tmax,
         btn("Simulate", async () => {
           const N = n.get(), parse = (s, d) => { const a = s.value.split(",").map(Number).filter(Number.isFinite); while (a.length < N) a.push(d); return a.slice(0, N); };
           try {
             const r = await api.post("/api/nlink", { masses: parse(ms, 1), lengths: parse(ls, 1), theta_deg: parse(ang, 0), omega: Array(N).fill(0), t_max: tmax.get(), g: state.config.physical.g });
             anim = { kind: "nlink", r, t: F(r.t), th: r.theta.map(F) };
             lc.tEnd = anim.t[anim.t.length - 1]; lc.set(0); lc.play(true);
-            chErr.set([{ x: anim.t, y: F(r.energy_error), color: token("green") }], { symmetric: true });
+            chErr.set([{ x: anim.t, y: F(r.energy_error), color: token("accent") }], { symmetric: true });
           } catch (e) { toast(e.message, "err"); }
         }, { cls: "primary" }));
       note.textContent = "Separate model built from the generalized mass matrix M_ij = μ_ij L_i L_j cos(θᵢ−θⱼ), μ_ij = Σ_{k≥max(i,j)} m_k (Euler–Lagrange of T − V). It reduces exactly to the double pendulum for N = 2 (checked in the test suite). The double pendulum code is not modified to fake a triple pendulum.";
@@ -400,7 +400,7 @@ function advanced(root) {
     cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
     const W = cv.width, H = cv.height;
     ctx.clearRect(0, 0, W, H);
-    if (!anim) { ctx.fillStyle = token("text-3"); ctx.font = `${13 * dpr}px system-ui, -apple-system, sans-serif`; ctx.textAlign = "center"; ctx.fillText("Choose a model and press Simulate.", W / 2, H / 2); return; }
+    if (!anim) { ctx.fillStyle = token("text-3"); ctx.font = `${13 * dpr}px ${token("font")}`; ctx.textAlign = "center"; ctx.fillText("Choose a model and press Simulate.", W / 2, H / 2); return; }
     const i = Math.min(anim.t.length - 1, Math.round(t / (anim.t[1] - anim.t[0])));
     const pal = sampler(paletteStops(state.visual.palette));
     if (anim.kind === "nlink") {
@@ -422,7 +422,7 @@ function advanced(root) {
       const x2 = x1 + p.L2 * Math.sin(anim.th[1][i]) * sc, y2 = y1 + p.L2 * Math.cos(anim.th[1][i]) * sc;
       ctx.strokeStyle = token("text-3"); ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(W / 2 - 60 * dpr, H / 2); ctx.lineTo(W / 2 + 60 * dpr, H / 2); ctx.stroke(); ctx.setLineDash([]);
       ctx.strokeStyle = token("text"); ctx.lineWidth = 2.5 * dpr; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-      ctx.fillStyle = token("gold"); ctx.fillRect(ox - 8 * dpr, oy - 3 * dpr, 16 * dpr, 6 * dpr);
+      ctx.fillStyle = token("fg-2"); ctx.fillRect(ox - 8 * dpr, oy - 3 * dpr, 16 * dpr, 6 * dpr);
       ctx.fillStyle = rgba(pal(0.15)); ctx.beginPath(); ctx.arc(x1, y1, 7 * dpr, 0, 7); ctx.fill();
       ctx.fillStyle = rgba(pal(0.85)); ctx.beginPath(); ctx.arc(x2, y2, 7 * dpr, 0, 7); ctx.fill();
     }

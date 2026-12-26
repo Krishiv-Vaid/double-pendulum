@@ -21,6 +21,7 @@ dependencies = [
 [project.optional-dependencies]
 video = ["imageio-ffmpeg>=0.4"]
 dev = ["pytest>=7", "ruff>=0.4", "imageio-ffmpeg>=0.4"]
+e2e = ["pytest>=7", "pytest-xdist>=3", "playwright>=1.40"]
 
 [project.scripts]
 pendulum-sim = "pendulum_sim.cli:main"

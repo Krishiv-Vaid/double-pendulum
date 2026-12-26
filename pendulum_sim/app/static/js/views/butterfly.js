@@ -2,11 +2,11 @@
 
 import { runJob } from "../api.js";
 import { LineChart } from "../charts.js";
-import { LocalClock, configControls, miniTransport, paletteGrid } from "../controls.js";
+import { LocalClock, configControls, miniTransport } from "../controls.js";
 import { distinct, token } from "../palettes.js";
 import { PendulumRenderer } from "../renderer.js";
 import { addPositions, bus, state, setVisual } from "../state.js";
-import { btn, fmt, fmtSig, h, panel, progressBar, section, select, slider, toast } from "../ui.js";
+import { btn, fmt, fmtSig, h, more, panel, progressBar, placeholder, section, select, slider, toast, workspace } from "../ui.js";
 import { saveExperimentDialog } from "./experiments.js";
 
 export const meta = { id: "butterfly" };
@@ -29,37 +29,37 @@ export function mount(root) {
   const prog = progressBar();
   const runBtn = btn("Run ensemble", () => run(), { cls: "primary" });
   const cancelBtn = btn("Cancel", () => job && job.cancel(), { cls: "sm", disabled: true });
-  const base = configControls({ open: ["initial"], forcing: false, numerics: false });
+  const base = configControls({ open: [], forcing: false, numerics: false });
   cleanups.push(base.unsub);
-  const left = h("div", { class: "panel col scroll" },
-    h("div", { class: "panel-body", style: { display: "grid", gap: "10px" } },
-      h("div", { class: "btn-row" }, runBtn, cancelBtn), prog,
-      h("div", { class: "faint", style: { fontSize: "11.5px" } }, "Base state comes from the shared configuration below; members are offset in one variable.")),
-    section("Ensemble", true, P.n, P.eps, P.variable, P.dist, P.seed, P.thr, P.tmax, P.dt),
-    section("Display", true, view, trail, paletteGrid(() => applyVisual())),
+  const left = h("div", { class: "panel" },
+    h("div", { class: "panel-body stack" },
+      h("p", { class: "hint" }, "Copies of one pendulum, each nudged by a tiny amount in one variable."),
+      h("div", { class: "btn-row" }, runBtn, cancelBtn), prog),
+    section("Ensemble", true, P.n, P.eps, P.variable, P.tmax, more("Distribution, threshold, solver", P.dist, P.seed, P.thr, P.dt)),
+    section("Display", false, view, trail),
     base);
 
-  const stageBox = h("div", { class: "stage", style: { minHeight: "360px" } });
+  const stageBox = h("div", { class: "stage" });
   const lc = new LocalClock(1);
   const tr = miniTransport(lc);
   const replayBtn = btn("Replay divergence", () => replay(), { cls: "sm", disabled: true, tip: "Jump to 2 s before the first member crosses the threshold and play at 0.25×" });
   tr.append(replayBtn);
   const chartA = h("div"), chartB = h("div"), chartC = h("div");
-  const chSep = new LineChart(chartA, { title: "log₁₀ separation  ‖(Δθ₁, Δθ₂, τΔω₁, τΔω₂)‖", cls: "tall", logY: true, xlabel: "time [s]", onClick: (t) => { lc.play(false); lc.set(t); } });
-  const chAng = new LineChart(chartB, { title: "median |Δθ₂| (wrapped) [rad]", compact: true, onClick: (t) => lc.set(t) });
-  const chCart = new LineChart(chartC, { title: "median lower-mass distance [m]", compact: true, onClick: (t) => lc.set(t) });
+  const chSep = new LineChart(chartA, { empty: "log₁₀ distance from copy 0 over time", title: "Separation from the reference", cls: "tall", logY: true, xlabel: "time [s]", onClick: (t) => { lc.play(false); lc.set(t); } });
+  const chAng = new LineChart(chartB, { empty: "Appears after a run", title: "Median |Δθ₂|, wrapped [rad]", onClick: (t) => lc.set(t) });
+  const chCart = new LineChart(chartC, { empty: "Appears after a run", title: "Median lower-mass gap [m]", onClick: (t) => lc.set(t) });
   const statsBox = h("div", { class: "stats" });
-  const centre = h("div", { class: "col" }, stageBox, tr,
-    panel("Divergence timeline", h("div", {}, chartA, h("div", { class: "grid-2" }, chartB, chartC))));
-  const right = h("div", { class: "col scroll inspector" },
-    panel("Statistics", statsBox),
-    panel("Definitions", h("div", { class: "faint", style: { fontSize: "12px", display: "grid", gap: "6px" } },
+  const centre = h("div", {}, stageBox, tr);
+  statsBox.append(h("p", { class: "hint" }, "Run an ensemble to fill this in."));
+  const right = h("div", {},
+    panel("Result", statsBox),
+    panel(null, h("div", {}, chartA, chartB, chartC)),
+    panel("What the numbers mean", h("div", { class: "hint stack" },
       h("div", {}, "Separation of member k from the unperturbed reference: d = ‖(wrap Δθ₁, wrap Δθ₂, τΔω₁, τΔω₂)‖₂ with τ = √(L₁/g), so the metric is dimensionless and angle differences use the shortest arc."),
       h("div", {}, "Dashed grey: the reference integrated at Δt and Δt/2. This numerical-error control must stay far below the ensemble curves; physical sensitivity is only meaningful above it."),
       h("div", {}, "Initial-condition sensitivity is a property of the dynamics, not an integration error: even perfect arithmetic would show the same exponential growth."))),
     panel("Save", btn("Save as experiment", () => saveExperimentDialog({ mode: "butterfly", extra: params() }), { cls: "sm" })));
-  root.classList.add("fill");
-  root.append(h("div", { class: "layout-3" }, left, centre, right));
+  cleanups.push(workspace(root, { id: "butterfly", left, centre, right }).unsub);
 
   let job = null, data = null, renderers = [];
 
@@ -96,11 +96,11 @@ export function mount(root) {
     series.push({ x: t, y: nul(r.median_log10_separation), color: token("text"), width: 2.2, label: "median" });
     if (r.numerical_control_log10) series.push({ x: t, y: nul(r.numerical_control_log10), color: token("fg-2"), dash: [5, 4], width: 1.5, label: "numerical control (Δt vs Δt/2)" });
     chSep.set(series);
-    chSep.setHLines([{ y: Math.log10(r.threshold), color: token("gold"), label: `threshold ${r.threshold}` }]);
+    chSep.setHLines([{ y: Math.log10(r.threshold), color: token("fg-2"), label: `threshold ${r.threshold}` }]);
     const firstDiv = r.stats.min_divergence_time;
-    chSep.setMarkers(firstDiv !== null ? [{ x: firstDiv, label: "first divergence", color: token("pink") }] : []);
-    chAng.set([{ x: t, y: nul(r.angular_difference2), color: token("cyan") }]);
-    chCart.set([{ x: t, y: nul(r.cartesian_separation_median), color: token("pink") }]);
+    chSep.setMarkers(firstDiv !== null ? [{ x: firstDiv, label: "first divergence", color: token("fg") }] : []);
+    chAng.set([{ x: t, y: nul(r.angular_difference2), color: token("accent") }]);
+    chCart.set([{ x: t, y: nul(r.cartesian_separation_median), color: token("fg") }]);
     replayBtn.disabled = firstDiv === null;
     const st = r.stats;
     statsBox.innerHTML = "";
@@ -131,7 +131,7 @@ export function mount(root) {
   function layoutStage() {
     stageBox.innerHTML = "";
     renderers = [];
-    if (!data) { stageBox.append(h("div", { class: "empty", style: { position: "absolute", inset: 0, display: "grid", placeItems: "center" } }, "Run an ensemble to watch nearly identical pendulums diverge.")); return; }
+    if (!data) { stageBox.append(placeholder("Same start, almost", "Release a group of pendulums whose starting points differ by a millionth of a radian and watch how long they stay together.", btn("Run ensemble", () => run(), { cls: "primary" }))); return; }
     if (view.get() === "grid") {
       const k = Math.min(16, data.sims.length);
       const cols = Math.ceil(Math.sqrt(k));
@@ -140,7 +140,7 @@ export function mount(root) {
       for (let i = 0; i < k; i++) {
         const c = h("canvas", { style: { width: "100%", height: "100%" } });
         const cell = h("div", { style: { position: "relative", border: "1px solid var(--border)" } }, c,
-          h("span", { class: "faint mono", style: { position: "absolute", left: "6px", top: "4px", fontSize: "10.5px" } }, `#${i} ${i === 0 ? "ref" : `+${fmtSig(data.r.offsets[i], 2)}`}`));
+          h("span", { class: "faint mono", style: { position: "absolute", left: "6px", top: "4px", fontSize: "var(--fs-2xs)" } }, `#${i} ${i === 0 ? "ref" : `+${fmtSig(data.r.offsets[i], 2)}`}`));
         grid.append(cell);
         const r = new PendulumRenderer(c);
         r.setBodies([data.sims[i]], [cs[i]]);

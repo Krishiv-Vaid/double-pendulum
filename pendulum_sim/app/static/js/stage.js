@@ -10,7 +10,7 @@ export class Stage {
   constructor(container, { hud = true, toolbar = true, draggable = false, onDragEnd, extraTools = [] } = {}) {
     this.canvas = h("canvas", { "aria-label": "Pendulum animation", role: "img" });
     this.hud = h("div", { class: "hud", "aria-live": "off" });
-    this.loading = h("div", { class: "loading hidden" }, h("div", {}, h("div", { class: "spinner" }), h("div", { class: "msg" }, "Integrating…")));
+    this.loading = h("div", { class: "loading hidden", role: "status" }, h("div", { class: "spinner" }), h("div", { class: "msg" }, "Integrating…"));
     this.badge = h("div", { class: "badge-bl" });
     const tools = h("div", { class: "toolbar hide-in-saver" },
       ...extraTools,

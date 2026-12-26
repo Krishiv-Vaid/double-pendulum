@@ -5,7 +5,7 @@
 // Time passed to draw() is physical simulation time (s); positions between
 // stored samples are linearly interpolated for display only.
 
-import { distinct, paletteStops, rgba, sampler, token } from "./palettes.js";
+import { mix, paletteStops, rgba, sampler, tokenIn, tokenRGB } from "./palettes.js";
 import { lerpAt } from "./state.js";
 
 const TAU = Math.PI * 2;
@@ -206,9 +206,13 @@ export class PendulumRenderer {
     // Trails resolve against the actual canvas background, so a white ramp is
     // never drawn on white (and black never on black), including in exports.
     this.pal = sampler(paletteStops(v.palette, null, light));
-    this.fg = light ? [0, 0, 0] : [255, 255, 255];
-    this.fg2 = light ? [74, 74, 74] : [176, 176, 176];
-    this.fg3 = light ? [143, 143, 143] : [107, 107, 107];
+    this.fg = tokenRGB("fg", light);
+    this.fg2 = tokenRGB("fg-2", light);
+    this.fg3 = tokenRGB("fg-3", light);
+    this.accent = tokenRGB("accent", light);
+    this.stageColor = tokenIn(light ? "light" : "dark", "stage");
+    this.gridColor = tokenIn(light ? "light" : "dark", "grid");
+    this.rodColor = mix(tokenIn(light ? "light" : "dark", "stage"), tokenIn(light ? "light" : "dark", "fg"), 0.62);
 
     if (v.render3d) return this.draw3D(t, fi, dtWall);
 
@@ -252,7 +256,7 @@ export class PendulumRenderer {
     if (v.vectors && v.vectors !== "none") this.drawVectors(ctx, fi);
     if (this.flash > 0 && !this.reducedMotion) {
       ctx.globalCompositeOperation = "lighter";
-      ctx.fillStyle = `rgba(255,255,255,${this.flash * 0.06})`;
+      ctx.fillStyle = rgba(this.fg, this.flash * 0.06);
       ctx.fillRect(0, 0, W, H);
       this.flash *= 0.85;
       ctx.globalCompositeOperation = "source-over";
@@ -262,9 +266,8 @@ export class PendulumRenderer {
 
   paintBackground(ctx, W, H) {
     const bg = this.visual.background || "theme";
-    const fill = bg === "black" ? "#000" : bg === "white" ? "#fff" : (bg === "theme" ? (token("bg") || "#000") : null);
     if (bg === "transparent" && !(this.visual.motionBlur && this.prevT !== null && !this.reducedMotion)) return;
-    ctx.fillStyle = fill || (this.lightBg ? "#fff" : "#000");
+    ctx.fillStyle = this.stageColor;
     ctx.fillRect(0, 0, W, H);
   }
 
@@ -272,7 +275,7 @@ export class PendulumRenderer {
     const sc = this.scale();
     const step = 0.5;
     ctx.save();
-    ctx.strokeStyle = this.lightBg ? "#efefef" : "#161616";
+    ctx.strokeStyle = this.gridColor;
     ctx.lineWidth = 1;
     const [wx0, wy1] = this.toWorld(0, 0), [wx1, wy0] = this.toWorld(this.W / this.dpr, this.H / this.dpr);
     ctx.beginPath();
@@ -286,7 +289,7 @@ export class PendulumRenderer {
     ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + sc, y0); ctx.moveTo(x0, y0 - 4 * this.dpr); ctx.lineTo(x0, y0 + 4 * this.dpr);
     ctx.moveTo(x0 + sc, y0 - 4 * this.dpr); ctx.lineTo(x0 + sc, y0 + 4 * this.dpr); ctx.stroke();
     ctx.fillStyle = ctx.strokeStyle;
-    ctx.font = `${11 * this.dpr}px ui-monospace, monospace`;
+    ctx.font = `${11 * this.dpr}px ${tokenIn("dark", "mono")}`;
     ctx.textAlign = "center";
     ctx.fillText("1 m", x0 + sc / 2, y0 - 7 * this.dpr);
     ctx.restore();
@@ -428,7 +431,7 @@ export class PendulumRenderer {
 
   /** Bloom: blur by downsampling (1/4 and 1/8 scale) and add back. */
   composite(ctx, layer, glow) {
-    const g = Math.min(0.25, Math.max(0, glow || 0)) * (this.visual.bloom ?? 1); // faint grey bloom only
+    const g = Math.min(0.25, Math.max(0, glow || 0)) * (this.visual.bloom ?? 1); // faint bloom only
     if (g > 0.01 && !this.lightBg) {
       const c1 = this.b1.getContext("2d"), c2 = this.b2.getContext("2d");
       c1.clearRect(0, 0, this.b1.width, this.b1.height);
@@ -482,26 +485,24 @@ export class PendulumRenderer {
     ctx.save();
     if (v.rods !== false) {
       ctx.lineCap = "round"; ctx.lineJoin = "round";
-      ctx.strokeStyle = many ? rgba(b.color || this.fg2, 0.45) : rgba(this.fg2);
-      ctx.lineWidth = many ? 1 * dpr : Math.max(1.5 * dpr, 0.012 * sc);
+      ctx.strokeStyle = many ? rgba(b.color || this.fg2, 0.45) : this.rodColor;
+      ctx.lineWidth = many ? 1 * dpr : Math.max(2 * dpr, 0.014 * sc);
       ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
     }
     const base = Math.max(3.5 * dpr, 0.045 * sc) * (v.massSize || 1);
     const r1 = many ? 2 * dpr : base * Math.cbrt(p.m1), r2 = many ? 2.4 * dpr : base * Math.cbrt(p.m2);
     const col = many ? (b.color || this.fg) : this.fg;
     this.drawMass(ctx, ax, ay, r1, col);
-    this.drawMass(ctx, bx, by, r2, col);
+    this.drawMass(ctx, bx, by, r2, many ? col : this.accent);
     if (k === 0) {
       if (v.showPivot !== false) {
         ctx.fillStyle = rgba(this.fg3);
-        ctx.beginPath(); ctx.arc(px, py, 2.5 * dpr, 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(px, py, 3.5 * dpr, 0, TAU); ctx.fill();
       }
       this.screen = { pivot: [px, py], bob1: [ax, ay], bob2: [bx, by] };
     }
     ctx.restore();
   }
-
-  massColor() { return this.fg; }
 
   /** Solid bob: flat fill, no specular highlight, no halo. */
   drawMass(ctx, x, y, r, col) {
@@ -519,7 +520,7 @@ export class PendulumRenderer {
     const col = rgba(which === "velocity" ? this.fg : this.fg2);
     arrow(ctx, a, b, c, d, col, 2 * this.dpr);
     ctx.fillStyle = col;
-    ctx.font = `${11 * this.dpr}px ui-monospace, monospace`;
+    ctx.font = `${11 * this.dpr}px ${tokenIn("dark", "mono")}`;
     const mag = which === "velocity" ? Math.hypot(vx, vy) / 0.12 : Math.hypot(vx, vy) / 0.012;
     ctx.fillText(which === "velocity" ? `|v₂| ${mag.toFixed(2)} m/s` : `|a₂| ${mag.toFixed(1)} m/s²`, c + 8 * this.dpr, d);
   }
@@ -663,7 +664,7 @@ export class PendulumRenderer {
     ctx.save();
     for (const [u, v, s, ph] of this.stars) {
       const a = 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(t * 1.3 + ph));
-      ctx.fillStyle = this.lightBg ? `rgba(0,0,0,${a * 0.5})` : `rgba(255,255,255,${a})`;
+      ctx.fillStyle = rgba(this.fg, this.lightBg ? a * 0.5 : a);
       ctx.fillRect(u * this.W, v * this.H, s * this.dpr, s * this.dpr);
     }
     ctx.restore();
@@ -689,7 +690,7 @@ export class PendulumRenderer {
     const R = this.R, floorY = -R - 0.25;
     // floor grid
     ctx.save();
-    ctx.strokeStyle = this.lightBg ? "#efefef" : "#161616";
+    ctx.strokeStyle = this.gridColor;
     ctx.lineWidth = 1;
     const ext = R * 1.6, st = R / 4;
     ctx.beginPath();
@@ -710,12 +711,13 @@ export class PendulumRenderer {
     const [x1, y1, x2, y2] = this.pose(0, fi);
     // shadows (light from directly above → orthographic drop onto the floor)
     ctx.save();
-    ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.lineWidth = 5 * dpr; ctx.lineCap = "round";
+    const shadow = this.gridColor;
+    ctx.strokeStyle = shadow; ctx.lineWidth = 5 * dpr; ctx.lineCap = "round";
     const sh = (x) => this.project(x, floorY, 0);
     const [s0x, s0y] = sh(0), [s1x, s1y] = sh(x1), [s2x, s2y] = sh(x2);
     ctx.beginPath(); ctx.moveTo(s0x, s0y); ctx.lineTo(s1x, s1y); ctx.lineTo(s2x, s2y); ctx.stroke();
     for (const [x, y, k] of [[s1x, s1y, 1], [s2x, s2y, 1]]) {
-      ctx.fillStyle = "rgba(0,0,0,0.35)";
+      ctx.fillStyle = shadow;
       ctx.beginPath(); ctx.ellipse(x, y, 10 * dpr * k, 4 * dpr * k, 0, 0, TAU); ctx.fill();
     }
     ctx.restore();
@@ -744,19 +746,17 @@ export class PendulumRenderer {
     // rods as shaded cylinders, masses as lit spheres
     const P0 = this.project(0, 0, 0), P1 = this.project(x1, y1, 0), P2 = this.project(x2, y2, 0);
     const rod = (A, B) => {
-      const g = ctx.createLinearGradient(A[0] - 6, A[1], A[0] + 6, A[1]);
-      void g;
-      ctx.strokeStyle = rgba(this.fg2); ctx.lineWidth = Math.max(2, 0.02 * A[2] * R); ctx.lineCap = "round";
+      ctx.strokeStyle = this.rodColor; ctx.lineWidth = Math.max(2, 0.02 * A[2] * R); ctx.lineCap = "round";
       ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke();
     };
     rod(P0, P1); rod(P1, P2);
     const p = s.p || s.config.physical;
     this.drawMass(ctx, P1[0], P1[1], 0.07 * P1[2] * Math.cbrt(p.m1) * (v.massSize || 1), this.fg);
-    this.drawMass(ctx, P2[0], P2[1], 0.07 * P2[2] * Math.cbrt(p.m2) * (v.massSize || 1), this.fg);
+    this.drawMass(ctx, P2[0], P2[1], 0.07 * P2[2] * Math.cbrt(p.m2) * (v.massSize || 1), this.accent);
     this.screen = { pivot: P0, bob1: P1, bob2: P2 };
     if (this.label3d) {
       ctx.fillStyle = rgba(this.fg3);
-      ctx.font = `${11 * dpr}px system-ui, -apple-system, sans-serif`;
+      ctx.font = `${11 * dpr}px ${tokenIn("dark", "font")}`;
       ctx.textAlign = "right";
       ctx.fillText("3D presentation of planar motion — the physics stays 2D", W - 14 * dpr, H - 14 * dpr);
       ctx.textAlign = "left";

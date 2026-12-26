@@ -45,7 +45,7 @@ python -m pendulum_sim map --res 300 -o flip-map.png
 | **Experiments** | Butterfly ensembles of 2–2000 pendulums with a numerical-error control, parallel cached chaos maps, 1D/2D parameter sweeps, integrator lab, 25 verified presets, 8 challenges with feedback, art search |
 | **Visuals** | Strictly monochrome: white on black (default) or black on white. Supersampled renderer with 12 trail modes, optional particles, 5 camera modes, motion blur and greyscale ramps; series are distinguished by tone and dash, never by hue |
 | **Export** | GIF, MP4, WebM, PNG sequences, 4K, transparent PNG, SVG, publication figures, CSV with units, reproducible zip bundles |
-| **Engineering** | 212 tests, including an independent Euler–Lagrange check and the dashboard API; CI; benchmark suite; full documentation |
+| **Engineering** | 227 tests, including an independent Euler–Lagrange check and the dashboard API; CI; benchmark suite; full documentation |
 
 ## Gallery
 

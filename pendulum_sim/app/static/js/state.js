@@ -12,11 +12,11 @@ export const DEFAULT_CONFIG = {
 };
 
 export const DEFAULT_VISUAL = {
-  palette: "auto", // auto | white | silver | black | gray
+  palette: "auto", // auto (accent) | white (ink) | silver | gray
   trail: "fade", // full | fade | exposure | velocity | acceleration | energy | time | dashed | dual | lineart | ghost | particles
   trailSeconds: 3,
   trailWidth: 1.6,
-  glow: 0, // at most MAX_GLOW: a faint grey bloom, never a coloured halo
+  glow: 0, // at most MAX_GLOW: a faint bloom, never a halo
   bloom: 1,
   rods: true,
   massSize: 1,
@@ -43,9 +43,9 @@ export const MAX_GLOW = 0.25;
 export const BACKGROUNDS = ["theme", "black", "white", "transparent"];
 
 /** Coerce any visual settings (old localStorage, share links, presets, saved
- *  experiments) into the monochrome design: unknown palettes fall back to the
- *  theme ramp and glow is capped. */
-export function monochrome(v) {
+ *  experiments) into the current design: unknown palettes fall back to the
+ *  accent ramp and glow is capped. */
+export function normalizeVisual(v) {
   const out = { ...v };
   if (!(out.palette in PALETTES)) out.palette = out.palette === "gray" ? "gray" : "auto";
   if (typeof out.glow === "number") out.glow = Math.min(MAX_GLOW, Math.max(0, out.glow));
@@ -77,7 +77,7 @@ export const bus = new Emitter();
 
 export const state = {
   config: clone(DEFAULT_CONFIG),
-  visual: monochrome(load("dps.visual", DEFAULT_VISUAL)),
+  visual: normalizeVisual(load("dps.visual", DEFAULT_VISUAL)),
   prefs: load("dps.prefs", DEFAULT_PREFS),
   sim: null, // last simulation result (typed arrays)
   ghost: null, // previous simulation for ghost trails
@@ -107,7 +107,7 @@ export function mergeConfig(cfg) {
 }
 
 export function setVisual(patch) {
-  Object.assign(state.visual, monochrome({ ...state.visual, ...patch }));
+  Object.assign(state.visual, normalizeVisual({ ...state.visual, ...patch }));
   save("dps.visual", state.visual);
   bus.emit("visual", state.visual, patch);
 }
@@ -199,7 +199,7 @@ function pickVisual(v) {
 }
 
 export function sanitizeVisual(v) {
-  v = monochrome(v || {});
+  v = normalizeVisual(v || {});
   const out = {};
   for (const [k, val] of Object.entries(v)) {
     if (!(k in DEFAULT_VISUAL)) continue;
