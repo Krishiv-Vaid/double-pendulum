@@ -2,7 +2,7 @@
 
 import { api } from "../api.js";
 import { setConfig, state } from "../state.js";
-import { btn, fmtSig, h, panel, toast } from "../ui.js";
+import { btn, field, fmtSig, h, panel, toast } from "../ui.js";
 
 export const meta = { id: "challenges" };
 
@@ -18,7 +18,7 @@ const INPUTS = {
 };
 
 export function mount(root) {
-  const grid = h("div", { class: "grid-auto", style: { gridTemplateColumns: "repeat(auto-fill, minmax(330px, 1fr))" } });
+  const grid = h("div", { class: "grid-auto", style: { "--min": "330px" } });
   root.append(h("div", { class: "note", style: { marginBottom: "14px" } },
     "Each challenge runs a real simulation on the server and explains why the result happened. There are no scores: the physics is the feedback."), grid);
   api.get("/api/challenges").then(({ challenges }) => {
@@ -27,7 +27,7 @@ export function mount(root) {
 
   function card(c, n) {
     const fields = {};
-    const form = h("div", { style: { display: "grid", gap: "8px" } });
+    const form = h("div", { class: "stack" });
     for (const key of c.inputs) {
       const spec = INPUTS[key] || { label: key, type: "text", value: "" };
       let el;
@@ -39,7 +39,7 @@ export function mount(root) {
         el.value = key in state.config.initial ? state.config.initial[key] : spec.value;
       }
       fields[key] = el;
-      form.append(h("div", { class: "field" }, h("label", {}, spec.label), el));
+      form.append(field(spec.label, el));
     }
     const out = h("div");
     const go = btn("Run", async () => {
@@ -62,6 +62,6 @@ export function mount(root) {
       cfg.initial.omega1 = 0; cfg.initial.omega2 = 0; cfg.name = c.title;
       setConfig(cfg); location.hash = "#/playground";
     }, { cls: "sm" }) : null;
-    return panel(`${n}. ${c.title}`, h("div", { style: { display: "grid", gap: "10px" } }, h("p", { class: "muted", style: { margin: 0 } }, c.goal), form, h("div", { class: "btn-row" }, go, tryIt), out));
+    return panel(`${n}. ${c.title}`, h("div", { class: "stack" }, h("p", { class: "muted", style: { margin: 0 } }, c.goal), form, h("div", { class: "btn-row" }, go, tryIt), out));
   }
 }

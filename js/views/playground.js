@@ -1,24 +1,25 @@
 // Playground: the main simulation lab with the Chaos Time Machine.
 
-import { api, download } from "../api.js";
+import { api, download, runJob } from "../api.js";
 import { setSound, setVolume, sonify } from "../audio.js";
 import { LineChart } from "../charts.js";
 import { Timeline, applyPreset, configControls, eventColor, presetPicker, visualControls } from "../controls.js";
-import { token } from "../palettes.js";
-import { perf, runSimulation, setPlaying, stepFrames, jumpTo } from "../sim.js";
+import { seriesStyle } from "../palettes.js";
+import { perf, requestSimulation, runSimulation, setPlaying, stepFrames, jumpTo } from "../sim.js";
 import { Stage } from "../stage.js";
+import { wrapDeg } from "../throw.js";
 import { bus, clock, cloneDeep, encodeShare, lerpAt, setConfig, setPrefs, state } from "../state.js";
-import { ICONS, btn, check, fmt, fmtSig, h, panel, section, select, slider, toast } from "../ui.js";
+import { ICONS, btn, check, fmt, fmtSig, h, hint, panel, section, select, slider, toast, workspace } from "../ui.js";
 import { saveExperimentDialog } from "./experiments.js";
 
 export const meta = { id: "playground", title: "Playground", subtitle: "Real-time double pendulum laboratory", key: "1" };
 
 export function mount(root) {
   const cleanups = [];
-  // ---------------- left controls
-  const left = h("div", { class: "panel col scroll hide-in-saver" });
+  // ---------------- left: setup
+  const left = h("div", { class: "panel hide-in-saver" });
   const pp = presetPicker(applyPreset);
-  const rand = btn("Randomize", async () => {
+  const rand = btn("Random", async () => {
     const seed = Math.floor(Math.random() * 1e6);
     try {
       const r = await api.post("/api/random", { seed, config: state.config });
@@ -28,86 +29,101 @@ export function mount(root) {
       toast(`Random experiment, seed ${seed} (reproducible)`, "ok");
     } catch (e) { toast(e.message, "err"); }
   }, { cls: "sm", icon: ICONS.dice, tip: "Valid random parameters from a saved seed" });
-  const cc = configControls({ open: ["initial", "physical"] });
-  const vc = visualControls({ open: ["palette"] });
+  const cc = configControls({ open: ["initial"] });
+  const vc = visualControls({ open: [] });
   const vol = slider({ label: "Volume", min: 0, max: 1, step: 0.01, value: state.prefs.volume, onInput: (v) => { setPrefs({ volume: v }); setVolume(v); } });
-  const sound = section("Sonification", false,
+  const sound = section("Sound", false,
     check("Enable sound", state.prefs.sound, (on) => { setPrefs({ sound: on }); setSound(on); }),
     vol,
-    h("div", { class: "faint", style: { fontSize: "11.5px" } }, "An artistic mapping: |ω₂| → pitch, |v₂| → volume, kinetic energy → timbre, x₂ → stereo, rotations → clicks. Real pendulums do not make these sounds."));
-  left.append(h("div", { class: "panel-body", style: { display: "grid", gap: "8px" } }, pp, h("div", { class: "btn-row" }, rand,
-    btn("Save", () => saveExperimentDialog(), { cls: "sm", icon: ICONS.save, tip: "Save to the Experiment Notebook" }),
+    check("Keep notes in key", state.prefs.tuned !== false, (on) => setPrefs({ tuned: on })),
+    hint("Each mass is a voice: the faster its arm turns, the higher the note, and the more kinetic energy it has, the louder. When energy swaps, one voice hands over to the other. A bell marks a flip. A real pendulum is silent."));
+  left.append(h("div", { class: "panel-body stack" }, pp, h("div", { class: "btn-row even" }, rand,
+    btn("Save", () => saveExperimentDialog(), { cls: "sm", icon: ICONS.save, tip: "Save to the notebook" }),
     btn("Share", () => share(), { cls: "sm", icon: ICONS.share, tip: "Copy a link that encodes this configuration" }))), cc, vc, sound);
   cleanups.push(pp.unsub, cc.unsub);
 
-  // ---------------- centre stage
-  const centre = h("div", { class: "col stage-wrap" });
+  // ---------------- centre: stage and transport
+  const centre = h("div", { class: "stage-wrap" });
   const stage = new Stage(centre, {
     draggable: true,
-    onDragEnd: (t1, t2) => {
-      const c = cloneDeep(state.config);
-      c.initial.theta1_deg = +t1.toFixed(2); c.initial.theta2_deg = +t2.toFixed(2);
-      c.initial.omega1 = 0; c.initial.omega2 = 0;
-      stage.r.override = null;
+    onGrab: () => { wasPlaying = clock.playing; setPlaying(false); caption.classList.remove("show"); },
+    onDrag: (o, v) => {
+      hudA.textContent = `θ₁ ${fmt(wrapDeg(o.th1), 1)}°   θ₂ ${fmt(wrapDeg(o.th2), 1)}°`;
+      hudB.textContent = `ω₁ ${fmt(v.w1, 1)}   ω₂ ${fmt(v.w2, 1)} rad/s on release`;
+    },
+    onRelease: (o, v, moved) => {
+      if (!o || !moved) { stage.r.override = null; setPlaying(wasPlaying); return; }
+      const c = cloneDeep(state.config), thrown = Math.hypot(v.w1, v.w2) > 0.15;
+      c.initial = { theta1_deg: +wrapDeg(o.th1).toFixed(3), theta2_deg: +wrapDeg(o.th2).toFixed(3), omega1: thrown ? +v.w1.toFixed(4) : 0, omega2: thrown ? +v.w2.toFixed(4) : 0 };
+      playNext = thrown || wasPlaying;
       setConfig(c);
-      toast(`Initial angles set to θ₁ = ${t1.toFixed(1)}°, θ₂ = ${t2.toFixed(1)}° (at rest)`, "ok");
+      requestSimulation(0); // at once: the pose waits on screen until the new run is in
+      grabHint.remove();
+      setPrefs({ thrown: true });
+      toast(thrown ? `Thrown with ω₁ = ${fmt(v.w1, 1)}, ω₂ = ${fmt(v.w2, 1)} rad/s${v.capped ? " (limited)" : ""}` : `Released at rest from ${fmt(c.initial.theta1_deg, 1)}°, ${fmt(c.initial.theta2_deg, 1)}°`, "ok");
     },
   });
-  stage.canDrag = () => !clock.playing;
+  let wasPlaying = false, playNext = false;
+  const grabHint = h("div", { class: "grab-hint" }, "Grab a mass and throw it");
+  if (!state.prefs.thrown) stage.el.append(grabHint);
+  const caption = h("div", { class: "why", role: "status" });
+  stage.el.append(caption);
   stage.redraw = () => stage.draw(clock.t, 0);
+  const hudName = h("div", { class: "name" }), hudTime = h("div", { class: "big" }), hudA = h("div", { class: "row extra" }), hudB = h("div", { class: "row extra" });
+  stage.hud.append(hudName, hudTime, hudA, hudB);
 
-  const playBtn = btn("", () => setPlaying(!clock.playing), { cls: "icon", tip: "Play / pause (Space)", icon: ICONS.play });
-  const revBtn = btn("", () => { clock.reverse = !clock.reverse; revBtn.classList.toggle("primary", clock.reverse); },
-    { cls: "icon sm", tip: "Reverse playback of the recorded states (not a reverse-time integration)", icon: ICONS.rev });
-  const timeEl = h("div", { class: "time" });
-  const speedSel = select({ value: "1", options: [["0.1", "0.1×"], ["0.25", "0.25×"], ["0.5", "0.5×"], ["1", "1×"], ["2", "2×"], ["4", "4×"]],
+  const playBtn = btn("", () => setPlaying(!clock.playing), { cls: "icon primary play", tip: "Play / pause (Space)", icon: ICONS.play });
+  const revBtn = btn("", () => { clock.reverse = !clock.reverse; revBtn.classList.toggle("on", clock.reverse); },
+    { cls: "icon sm ghost opt", tip: "Play the recorded states backwards (V)", icon: ICONS.rev });
+  const timeB = h("b"), timeEnd = h("span");
+  const timeEl = h("div", { class: "time" }, timeB, timeEnd);
+  const speedSel = select({ value: String(clock.speed), options: [["0.1", "0.1×"], ["0.25", "0.25×"], ["0.5", "0.5×"], ["1", "1×"], ["2", "2×"], ["4", "4×"]],
     onChange: (v) => { clock.speed = +v; } });
   speedSel.input.setAttribute("aria-label", "Playback speed (physical seconds per real second)");
-  speedSel.input.style.width = "auto";
-  const tl = new Timeline(h("div"), { onSeek: (t) => { setPlaying(false); jumpTo(t); }, onRange: (r) => { state.range = r; rangeInfo.textContent = r ? `range ${fmt(r[0], 2)}–${fmt(r[1], 2)} s` : ""; } });
-  const rangeInfo = h("span", { class: "faint mono", style: { fontSize: "11.5px" } });
+  const rangeInfo = h("span", { class: "hint mono" });
+  const tl = new Timeline(h("div"), { onSeek: (t) => { setPlaying(false); jumpTo(t); }, onRange: (r) => { state.range = r; rangeInfo.textContent = r ? `${fmt(r[0], 1)}–${fmt(r[1], 1)} s` : ""; } });
   const transport = h("div", { class: "transport hide-in-saver" },
-    btn("", () => stepFrames(-1), { cls: "icon sm", tip: "Step back one sample (←)", icon: ICONS.back }),
+    btn("", () => { setPlaying(false); jumpTo(0); stage.r.resetEffects(); }, { cls: "icon sm ghost", tip: "Back to the start (R)", icon: ICONS.reset }),
+    btn("", () => stepFrames(-1), { cls: "icon sm ghost", tip: "Step back one sample (←)", icon: ICONS.back }),
     playBtn,
-    btn("", () => stepFrames(1), { cls: "icon sm", tip: "Step forward one sample (→)", icon: ICONS.step }),
-    revBtn,
-    btn("", () => { setPlaying(false); jumpTo(0); stage.r.resetEffects(); }, { cls: "icon sm", tip: "Reset to t = 0 (R)", icon: ICONS.reset }),
-    speedSel.input, timeEl, tl.el,
-    btn("", () => addBookmark(), { cls: "icon sm", tip: "Bookmark this moment (B)", icon: ICONS.bookmark }),
-    btn("A", () => setMark("A"), { cls: "sm", tip: "Mark timestamp A for comparison" }),
-    btn("B", () => setMark("B"), { cls: "sm", tip: "Mark timestamp B for comparison" }),
-    rangeInfo);
+    btn("", () => stepFrames(1), { cls: "icon sm ghost", tip: "Step forward one sample (→)", icon: ICONS.step }),
+    revBtn, timeEl, tl.el, h("span", { class: "push" }), rangeInfo, speedSel.input,
+    btn("", () => addBookmark(), { cls: "icon sm ghost opt", tip: "Bookmark this moment (B)", icon: ICONS.bookmark }));
   centre.append(transport);
 
-  // ---------------- right inspector
-  const right = h("div", { class: "col scroll inspector hide-in-saver" });
-  const ro = h("div", { class: "readouts" });
+  // ---------------- right: readouts
+  const right = h("div", { class: "hide-in-saver" });
   const R = {};
-  const rows = [["t", "t"], ["θ₁", "th1"], ["θ₂", "th2"], ["ω₁", "w1"], ["ω₂", "w2"], ["α₁", "a1"], ["α₂", "a2"], ["T", "T"], ["V", "V"], ["E", "E"],
-    ["ΔE", "err"], ["|v₂|", "v2"], ["L₀", "Lz"], ["flips", "rot"]];
-  for (const [lab, k] of rows) { const v = h("span"); R[k] = v; ro.append(h("div", { class: "r" }, h("span", {}, lab), v)); }
+  const cell = (k) => { R[k] = h("span", { class: "n" }, "—"); return R[k]; };
+  const arms = h("div", { class: "pair" }, h("span"), h("span", { class: "h" }, "Upper"), h("span", { class: "h" }, "Lower"),
+    ...[["Angle θ", "th1", "th2"], ["Speed ω, rad/s", "w1", "w2"], ["Accel. α, rad/s²", "a1", "a2"], ["Net flips", "r1", "r2"]].flatMap(([l, a, b]) => [h("span", { class: "l" }, l), cell(a), cell(b)]));
+  const ro = h("div", { class: "readouts" });
+  for (const [lab, k] of [["Kinetic T", "T"], ["Potential V", "V"], ["Total E", "E"], ["ΔE / E_char", "errc"], ["ΔE / |E₀|", "err"], ["Lower mass speed", "v2"], ["Angular momentum", "Lz"]]) { const v = h("span"); R[k] = v; ro.append(h("div", { class: "r" }, h("span", {}, lab), v)); }
   const energyBox = h("div");
   const errBox = h("div");
-  const chE = new LineChart(energyBox, { title: "Energy (J)", compact: true, onClick: (t) => jumpTo(t) });
-  const chErr = new LineChart(errBox, { title: "Energy error", compact: true, onClick: (t) => jumpTo(t) });
+  const chE = new LineChart(energyBox, { title: "Energy [J]", onClick: (t) => jumpTo(t) });
+  const chErr = new LineChart(errBox, { title: "Energy error", onClick: (t) => jumpTo(t) });
   const evList = h("ul", { class: "events" });
   const perfBox = h("div", { class: "readouts" });
   const P = {};
-  for (const [lab, k] of [["render FPS", "fps"], ["integration", "rt"], ["RK4 steps/s", "sps"], ["samples", "n"], ["fn evals", "nfev"], ["request", "req"], ["trajectories", "traj"], ["JS heap", "mem"]]) {
+  for (const [lab, k] of [["Render", "fps"], ["Integration time", "rt"], ["RK4 steps / s", "sps"], ["Stored samples", "n"], ["Function evaluations", "nfev"], ["Request", "req"], ["JS heap", "mem"]]) {
     const v = h("span"); P[k] = v; perfBox.append(h("div", { class: "r" }, h("span", {}, lab), v));
   }
-  const cmpBox = h("div", { class: "faint", style: { fontSize: "12px" } }, "Mark two timestamps with A and B to compare states.");
+  const cmpBox = h("div", {}, hint("Mark two moments with A and B to compare the states."));
   const marks = { A: null, B: null };
+  const whyList = h("ul", { class: "events notes" }), whyOn = check("Show on the stage while playing", state.prefs.why !== false, (on) => { setPrefs({ why: on }); caption.classList.remove("show"); });
+  const why = section("Why did it do that?", true, whyList, whyOn);
+  const events = section("Events", true, evList), evCount = h("span", { class: "sum" });
+  events.querySelector("summary").append(evCount);
   right.append(
-    panel("State", ro),
-    panel("Energy", h("div", {}, energyBox, errBox, h("div", { class: "faint", style: { fontSize: "11.5px" } }, "Click a chart to jump in time."))),
-    panel("Events", evList, { actions: [h("span", { class: "faint", style: { fontSize: "11px" } }, "click to jump")] }),
-    panel("Compare timestamps", cmpBox),
-    panel("Performance", perfBox));
+    panel("State", h("div", { class: "stack" }, arms, ro)),
+    panel(null, h("div", {}, energyBox, errBox)),
+    h("div", { class: "panel" }, why, events,
+      section("Compare two moments", false, h("div", { class: "btn-row" }, btn("Set A here", () => setMark("A"), { cls: "sm" }), btn("Set B here", () => setMark("B"), { cls: "sm" })), cmpBox),
+      section("Performance", false, perfBox)));
 
-  const layout = h("div", { class: "layout-3" }, left, centre, right);
-  root.classList.add("fill");
-  root.append(layout);
+  const ws = workspace(root, { id: "playground", left, centre, right, rightLabel: "Readouts" });
+  cleanups.push(ws.unsub, () => tl.destroy());
 
   // ---------------- behaviour
   function setMark(k) {
@@ -123,13 +139,13 @@ export function mount(root) {
     const deg = (x) => (x * 180) / Math.PI;
     const wrap = (x) => ((x + Math.PI) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
     cmpBox.innerHTML = "";
-    cmpBox.append(h("table", { class: "data" },
+    cmpBox.append(h("div", { class: "table-wrap" }, h("table", { class: "data" },
       h("tr", {}, h("th", {}, ""), h("th", {}, `A ${fmt(marks.A, 2)} s`), h("th", {}, `B ${fmt(marks.B, 2)} s`), h("th", {}, "Δ")),
       ...[["θ₁ (deg)", deg(a.th1), deg(b.th1), deg(wrap(b.th1 - a.th1))], ["θ₂ (deg)", deg(a.th2), deg(b.th2), deg(wrap(b.th2 - a.th2))],
         ["ω₁ (rad/s)", a.w1, b.w1, b.w1 - a.w1], ["ω₂ (rad/s)", a.w2, b.w2, b.w2 - a.w2], ["E (J)", a.E, b.E, b.E - a.E],
         ["x₂ (m)", a.x2, b.x2, b.x2 - a.x2], ["y₂ (m)", a.y2, b.y2, b.y2 - a.y2]]
-        .map(([l, x, y, d]) => h("tr", {}, h("td", {}, l), h("td", { class: "num" }, fmt(x, 3)), h("td", { class: "num" }, fmt(y, 3)), h("td", { class: "num" }, fmt(d, 3))))),
-      h("div", { class: "faint", style: { marginTop: "6px", fontSize: "11.5px" } }, "Angle differences are wrapped to (−180°, 180°]."));
+        .map(([l, x, y, d]) => h("tr", {}, h("td", {}, l), h("td", { class: "num" }, fmt(x, 3)), h("td", { class: "num" }, fmt(y, 3)), h("td", { class: "num" }, fmt(d, 3)))))),
+      hint("Angle differences are wrapped to (−180°, 180°]."));
   }
   function addBookmark() {
     if (!state.sim) return;
@@ -146,20 +162,58 @@ export function mount(root) {
     const s = state.sim;
     evList.innerHTML = "";
     if (!s) return;
+    evCount.textContent = String((s.events || []).length + state.bookmarks.length);
     const evs = [...(s.events || []), ...state.bookmarks.map((b) => ({ ...b, kind: "bookmark" }))].sort((a, b) => a.t - b.t);
-    if (!evs.length) evList.append(h("li", { class: "faint" }, "No notable events."));
+    if (!evs.length) evList.append(h("li", { class: "faint" }, "Nothing notable in this run."));
     for (const e of evs.slice(0, 300)) {
       evList.append(h("li", {}, h("button", { type: "button", onclick: () => { setPlaying(false); jumpTo(e.t); } },
         h("span", { class: "dot", style: { background: eventColor(e.kind) } }), h("span", { class: "mono" }, `${fmt(e.t, 2)} s`), e.label)));
     }
   }
 
-  function onSim(s) {
+  // ---- plain-language notes, computed from this run by the Python engine
+  let notes = [], noteJob = null, noteTimer = null;
+  function askWhy(s) {
+    clearTimeout(noteTimer);
+    if (noteJob) noteJob.cancel();
+    notes = []; caption.classList.remove("show");
+    whyList.replaceChildren(h("li", { class: "faint" }, "Reading the run…"));
+    noteTimer = setTimeout(async () => {
+      const job = noteJob = runJob("story", { config: s.config });
+      try {
+        const r = await job.promise;
+        if (noteJob !== job) return;
+        notes = r.notes;
+        const skipped = r.counts.flip - notes.filter((n) => n.kind === "flip").length;
+        whyList.replaceChildren(...notes.map((n) => h("li", {}, h("button", { type: "button", onclick: () => { jumpTo(Math.max(0, n.from - 0.2)); setPlaying(true); } },
+          h("span", { class: "mono" }, `${fmt(n.t, 1)} s`), h("span", {}, h("b", {}, n.title), h("span", { class: "why-text" }, n.text))))),
+          skipped > 0 ? h("li", { class: "faint" }, `${skipped} more flips are listed under Events.`) : "");
+      } catch (e) { if (noteJob === job && e.message !== "cancelled") whyList.replaceChildren(h("li", { class: "faint" }, `No notes: ${e.message}`)); }
+    }, 500);
+  }
+  cleanups.push(() => { clearTimeout(noteTimer); if (noteJob) noteJob.cancel(); noteJob = null; });
+  let shownNote = null;
+  function showNote(t) {
+    if (state.prefs.why === false || !notes.length) return;
+    // Each note stays up for four seconds of real time, however fast playback runs.
+    let n = null;
+    if (clock.playing && !clock.reverse) for (const q of notes) if (t >= q.t && t < q.t + 4 * clock.speed) n = q;
+    if (n === shownNote) return;
+    shownNote = n;
+    if (n) caption.replaceChildren(h("b", {}, n.title), h("span", {}, n.text));
+    caption.classList.toggle("show", !!n);
+  }
+
+  function onSim(s, { recolour = false } = {}) {
+    stage.r.override = null;
+    if (!recolour) askWhy(s);
+    if (playNext) { playNext = false; setPlaying(true); }
     stage.r.setBodies([s]);
     stage.r.setGhost(state.ghost);
-    const cE = [token("cyan"), token("pink"), token("text")];
-    chE.set([{ x: s.t, y: s.T, color: cE[0], label: "T" }, { x: s.t, y: s.V, color: cE[1], label: "V" }, { x: s.t, y: s.E, color: cE[2], label: "E", width: 1.8 }]);
-    chErr.set([{ x: s.t, y: s.err, color: token("green"), label: s.errKind }], { symmetric: true });
+    chE.set([["E", s.E], ["T", s.T], ["V", s.V]].map(([label, y], i) => ({ x: s.t, y, label, color: seriesStyle(i).color, dash: [], width: i ? 1.2 : 2 })));
+    chErr.set([{ x: s.t, y: s.errChar, ...seriesStyle(0), label: s.errCharKind }], { symmetric: true });
+    hudName.textContent = s.config.name;
+    timeEnd.textContent = ` / ${fmt(s.tEnd, 1)} s`;
     renderEvents();
     tl.draw();
     state.bookmarks = state.bookmarks.filter((b) => b.t <= s.tEnd);
@@ -168,50 +222,56 @@ export function mount(root) {
     P.n.textContent = s.n;
     P.nfev.textContent = s.summary.nfev;
     P.req.textContent = `${Math.round(s.requestMs)} ms`;
-    P.traj.textContent = "1";
-    stage.badge.textContent = `${s.config.numerics.method.toUpperCase()} · max |ΔE| ${fmtSig(s.summary.max_abs_rel_energy_error, 2)} · flips ${s.rotations[0]}/${s.rotations[1]}`;
+    stage.badge.textContent = `${s.config.numerics.method.toUpperCase()} · max |ΔE|/E_char ${fmtSig(s.summary.max_abs_energy_error_char, 2)} · flips ${s.rotations[0]}/${s.rotations[1]}`;
   }
 
-  let hudTick = 0;
+  // Text updates run at 15 Hz while playing; the stage, timeline and chart
+  // cursors run every frame.
+  let lastText = 0;
+  const TAU = 2 * Math.PI;
+  const deg = (x) => `${fmt((((((x + Math.PI) % TAU) + TAU) % TAU) - Math.PI) * 180 / Math.PI, 1)}°`; // wrapped to (−180°, 180°]
+  const turns = (a) => Math.floor((a + Math.PI) / TAU);
+  const put = (el, v) => { if (el.textContent !== v) el.textContent = v; };
   function onFrame(t, dtWall) {
     const s = state.sim;
     if (!s) return;
     stage.draw(t, dtWall);
     sonify(t / s.dt, clock.playing);
-    if (++hudTick % 3 !== 0 && clock.playing) return; // throttle DOM updates
-    const fi = t / s.dt, L = (a) => lerpAt(a, fi);
-    const deg = (x) => `${fmt((((((x + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI) * 180 / Math.PI, 2)}°`; // wrapped to (−180°, 180°]
-    R.t.textContent = `${fmt(t, 3)} s`; R.th1.textContent = deg(L(s.th1)); R.th2.textContent = deg(L(s.th2));
-    R.w1.textContent = `${fmt(L(s.w1), 3)} rad/s`; R.w2.textContent = `${fmt(L(s.w2), 3)} rad/s`;
-    R.a1.textContent = `${fmt(L(s.a1), 2)} rad/s²`; R.a2.textContent = `${fmt(L(s.a2), 2)} rad/s²`;
-    R.T.textContent = `${fmt(L(s.T), 4)} J`; R.V.textContent = `${fmt(L(s.V), 4)} J`; R.E.textContent = `${fmt(L(s.E), 6)} J`;
-    R.err.textContent = fmtSig(L(s.err), 3); R.v2.textContent = `${fmt(L(s.speed2), 3)} m/s`;
-    R.Lz.textContent = `${fmt(L(s.Lz), 3)}`;
-    const wi = (a) => Math.floor((a + Math.PI) / (2 * Math.PI));
-    R.rot.textContent = `${Math.abs(wi(L(s.th1)) - wi(s.th1[0]))} / ${Math.abs(wi(L(s.th2)) - wi(s.th2[0]))} (net)`;
-    timeEl.textContent = `${fmt(t, 2)} / ${fmt(s.tEnd, 1)} s`;
     chE.setCursor(t); chErr.setCursor(t);
-    tl.draw();
-    if (state.visual.hud) {
-      stage.hud.innerHTML = `<span class="k">t</span> <b>${fmt(t, 2)} s</b> <span class="k">×${clock.speed}${clock.reverse ? " ◀" : ""}</span><br>` +
-        `<span class="k">θ₁</span> ${deg(L(s.th1))} <span class="k">θ₂</span> ${deg(L(s.th2))}<br>` +
-        `<span class="k">E</span> ${fmt(L(s.E), 4)} J <span class="k">ΔE</span> ${fmtSig(L(s.err), 2)}<br>` +
-        `<span class="k">${s.config.name}</span>`;
+    tl.tick();
+    showNote(t);
+    const now = performance.now();
+    if (clock.playing && now - lastText < 66) return;
+    lastText = now;
+    const fi = t / s.dt, L = (a) => lerpAt(a, fi);
+    put(R.th1, deg(L(s.th1))); put(R.th2, deg(L(s.th2)));
+    put(R.w1, fmt(L(s.w1), 2)); put(R.w2, fmt(L(s.w2), 2)); put(R.a1, fmt(L(s.a1), 1)); put(R.a2, fmt(L(s.a2), 1));
+    put(R.r1, String(turns(L(s.th1)) - turns(s.th1[0]))); put(R.r2, String(turns(L(s.th2)) - turns(s.th2[0])));
+    put(R.T, `${fmt(L(s.T), 3)} J`); put(R.V, `${fmt(L(s.V), 3)} J`); put(R.E, `${fmt(L(s.E), 5)} J`);
+    put(R.err, s.errKind === "(E-E0)/|E0|" ? fmtSig(L(s.err), 2) : "n/a"); put(R.errc, fmtSig(L(s.errChar), 2));
+    put(R.v2, `${fmt(L(s.speed2), 2)} m/s`); put(R.Lz, `${fmt(L(s.Lz), 2)} kg·m²/s`);
+    put(timeB, fmt(t, 2));
+    if (state.visual.hud && !stage.r.override) {
+      hudTime.replaceChildren(fmt(t, 2), h("small", {}, ` s${clock.speed !== 1 || clock.reverse ? `  ${clock.reverse ? "−" : ""}${clock.speed}×` : ""}`));
+      put(hudA, `θ₁ ${deg(L(s.th1))}   θ₂ ${deg(L(s.th2))}`); put(hudB, `E ${fmt(L(s.E), 3)} J`);
     }
-    P.fps.textContent = fmt(perf.fps, 0);
-    P.mem.textContent = performance.memory ? `${fmt(performance.memory.usedJSHeapSize / 1e6, 0)} MB` : "n/a";
+    put(P.fps, `${fmt(perf.fps, 0)} fps`);
+    put(P.mem, performance.memory ? `${fmt(performance.memory.usedJSHeapSize / 1e6, 0)} MB` : "n/a");
+    speedSel.set(String(clock.speed));
+    revBtn.classList.toggle("on", clock.reverse);
   }
 
   cleanups.push(
     bus.on("sim", onSim),
     bus.on("frame", onFrame),
-    bus.on("sim:loading", (on) => stage.setLoading(on)),
-    bus.on("play", (p) => { playBtn.innerHTML = ""; playBtn.append(h("span", { html: p ? ICONS.pause : ICONS.play })); }),
+    bus.on("sim:loading", (on) => { stage.setLoading(on && !stage.r.override); if (!on) stage.r.override = null; }),
+    bus.on("play", (p) => { playBtn.innerHTML = p ? ICONS.pause : ICONS.play; }),
     bus.on("cmd:screenshot", () => stage.screenshot()),
     bus.on("cmd:fullscreen", () => stage.fullscreen()),
     bus.on("cmd:bookmark", () => addBookmark()),
     bus.on("cmd:csv", () => exportCSV()),
   );
+  bus.emit("play", clock.playing);
   if (state.sim) onSim(state.sim); else runSimulation();
 
   async function exportCSV() {
@@ -223,5 +283,5 @@ export function mount(root) {
     } catch (e) { toast(e.message, "err"); }
   }
 
-  return () => { cleanups.forEach((u) => u && u()); stage.destroy(); chE.destroy(); chErr.destroy(); };
+  return () => { vc.unsub(); cleanups.forEach((u) => u && u()); stage.destroy(); chE.destroy(); chErr.destroy(); };
 }

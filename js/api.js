@@ -1,6 +1,7 @@
 // Thin client for the Double Pendulum Simulator JSON API.
 
 async function request(method, url, body, opts = {}) {
+  if (body === undefined && (method === "POST" || method === "PUT")) body = {}; // JSON routes require a JSON body
   const init = { method, headers: {} };
   if (body !== undefined) {
     if (body instanceof Blob || body instanceof ArrayBuffer) {

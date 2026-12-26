@@ -5,7 +5,7 @@ import { LineChart } from "../charts.js";
 import { token } from "../palettes.js";
 import { PendulumRenderer } from "../renderer.js";
 import { bus, cloneDeep, ingestSim, mergeConfig, sanitizeVisual, setConfig, setVisual, state } from "../state.js";
-import { btn, check, fmt, fmtSig, h, modal, panel, textField, toast } from "../ui.js";
+import { btn, check, fmt, fmtSig, h, modal, panel, placeholder, textField, toast } from "../ui.js";
 
 export const meta = { id: "experiments" };
 
@@ -17,7 +17,7 @@ export function saveExperimentDialog(extra = {}) {
     notes: textField("Notes", "", null, { multiline: true }),
   };
   const fav = h("input", { type: "checkbox" });
-  const m = modal(h("div", { style: { display: "grid", gap: "10px" } },
+  const m = modal(h("div", { class: "stack" },
     h("h3", {}, "Save experiment"),
     h("p", { class: "faint", style: { margin: 0 } }, "Stores the exact configuration, visual settings and a result summary. Trajectories are recomputed deterministically on load, so they are not stored."),
     f.name, f.description, f.tags, f.notes, h("label", { class: "check" }, fav, "Favourite"),
@@ -58,20 +58,20 @@ export function mount(root) {
   const history = h("div", { class: "events" });
 
   const left = h("div", { class: "col" },
-    panel("Notebook", h("div", { style: { display: "grid", gap: "10px" } },
+    panel("Notebook", h("div", { class: "stack" },
       btn("Save current experiment", () => saveExperimentDialog(), { cls: "primary" }),
       search, check("Favourites only", false, (v) => { favOnly = v; render(); }),
       h("div", { class: "btn-row" }, btn("Import JSON", () => fileIn.click(), { cls: "sm" }), btn("Export all", () => download(new Blob([JSON.stringify({ experiments: all }, null, 2)], { type: "application/json" }), "pendulum-sim-experiments.json"), { cls: "sm" })),
       fileIn)),
     panel("Recent runs", history),
-    panel("Storage", h("div", { class: "faint", style: { fontSize: "12px" } }, "Experiments live in ~/.pendulum_sim/experiments as JSON (override with PENDULUM_SIM_HOME). Large numerical results are exported separately as CSV and never stored in configuration files.")));
+    panel("Storage", h("p", { class: "hint" }, "Experiments live in ~/.pendulum_sim/experiments as JSON (override with PENDULUM_SIM_HOME). Large numerical results are exported separately as CSV and never stored in configuration files.")));
   search.addEventListener("input", render);
   root.append(h("div", { class: "layout-2" }, left, h("div", { class: "col" }, compareBox, list)));
 
   function renderHistory() {
     history.innerHTML = "";
     let hist = [];
-    try { hist = JSON.parse(localStorage.getItem("cl.history") || "[]"); } catch {}
+    try { hist = JSON.parse(localStorage.getItem("dps.history") || "[]"); } catch {}
     if (!hist.length) history.append(h("div", { class: "faint" }, "Runs you simulate appear here."));
     for (const r of hist) history.append(h("li", {}, h("button", { type: "button", onclick: () => { setConfig(r.config); location.hash = "#/playground"; } },
       h("span", { class: "mono faint" }, new Date(r.at).toLocaleTimeString()), r.config.name, h("span", { class: "faint mono" }, r.digest.slice(0, 6)))));
@@ -86,7 +86,7 @@ export function mount(root) {
     const q = search.value.toLowerCase();
     const shown = all.filter((e) => (!favOnly || e.favorite) && (!q || [e.name, e.description, e.notes, ...(e.tags || [])].join(" ").toLowerCase().includes(q)));
     list.innerHTML = "";
-    if (!shown.length) list.append(h("div", { class: "empty" }, all.length ? "No experiments match." : "No saved experiments yet. Save one from the Playground or here."));
+    if (!shown.length) list.append(all.length ? h("div", { class: "empty" }, "No experiments match.") : h("div", { class: "empty" }, placeholder("Nothing saved yet", "Save a run to keep its exact configuration, notes and result summary. Tick two saved runs to compare them side by side.", btn("Save current experiment", () => saveExperimentDialog(), { cls: "primary" }))));
     for (const e of shown) {
       const c = e.config;
       const sel = h("input", { type: "checkbox", "aria-label": "Select for comparison" });
@@ -113,7 +113,7 @@ export function mount(root) {
             btn("Duplicate", async () => { await api.post(`/api/experiments/${e.id}/duplicate`, {}); refresh(); }, { cls: "sm" }),
             btn("JSON", () => download(new Blob([JSON.stringify(e, null, 2)], { type: "application/json" }), `${e.name.replace(/\W+/g, "-")}.json`), { cls: "sm" }),
             btn("Delete", async () => { if (confirm(`Delete “${e.name}”?`)) { await api.del(`/api/experiments/${e.id}`); selected.delete(e.id); refresh(); } }, { cls: "sm danger" })),
-          h("div", { class: "faint", style: { fontSize: "11px" } }, `saved ${new Date(e.updated * 1000).toLocaleString()}`)));
+          h("p", { class: "hint" }, `saved ${new Date(e.updated * 1000).toLocaleString()}`)));
       list.append(card);
     }
     renderCompare();
@@ -132,12 +132,12 @@ export function mount(root) {
     const rows = [];
     for (const sec of ["physical", "initial", "numerics"]) for (const k of Object.keys(a.config[sec])) {
       const va = a.config[sec][k], vb = b.config[sec][k];
-      rows.push(h("tr", { style: { color: va === vb ? "var(--text-3)" : "var(--text)" } }, h("td", {}, `${sec}.${k}`), h("td", { class: "num" }, String(va)), h("td", { class: "num" }, String(vb))));
+      rows.push(h("tr", { style: { color: va === vb ? "var(--text-3)" : "var(--accent)" } }, h("td", {}, `${sec}.${k}`), h("td", { class: "num" }, String(va)), h("td", { class: "num" }, String(vb))));
     }
     const ca = h("canvas"), cb = h("canvas");
     const sa = h("div", { class: "stage", style: { minHeight: "320px" } }, ca), sb = h("div", { class: "stage", style: { minHeight: "320px" } }, cb);
     const chartBox = h("div");
-    compareBox.append(panel(`Compare: ${a.name} vs ${b.name}`, h("div", { style: { display: "grid", gap: "12px" } },
+    compareBox.append(panel(`Compare: ${a.name} vs ${b.name}`, h("div", { class: "stack" },
       h("div", { class: "split" }, sa, sb), chartBox,
       h("details", {}, h("summary", { class: "faint" }, "Configuration differences"),
         h("table", { class: "data" }, h("tr", {}, h("th", {}, "field"), h("th", {}, a.name), h("th", {}, b.name)), ...rows)))));
@@ -150,7 +150,7 @@ export function mount(root) {
       const s1 = ingestSim(xa), s2 = ingestSim(xb);
       ra.setBodies([s1]); rb.setBodies([s2]);
       const ch = new LineChart(chartBox, { title: "Energy error (synchronized clock)", compact: true });
-      ch.set([{ x: s1.t, y: s1.err, color: token("cyan"), label: a.name }, { x: s2.t, y: s2.err, color: token("pink"), label: b.name }]);
+      ch.set([{ x: s1.t, y: s1.err, color: token("accent"), label: a.name }, { x: s2.t, y: s2.err, color: token("fg"), label: b.name }]);
       const tEnd = Math.min(s1.tEnd, s2.tEnd);
       const off = bus.on("frame", () => {
         const now = performance.now(); t += (now - last) / 1000; last = now;
