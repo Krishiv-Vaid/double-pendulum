@@ -147,9 +147,9 @@ export class PendulumRenderer {
     return [(px * this.dpr - this.W / 2 - this.pan.x * this.dpr) / sc + this.cam.x, -(py * this.dpr - this.H / 2 - this.pan.y * this.dpr) / sc + this.cam.y];
   }
 
-  hitTest(px, py) {
+  hitTest(px, py, radius = 22) {
     const d = (p) => (p ? Math.hypot(p[0] - px * this.dpr, p[1] - py * this.dpr) : Infinity);
-    const r = 22 * this.dpr;
+    const r = radius * this.dpr;
     const d2 = d(this.screen.bob2), d1 = d(this.screen.bob1);
     if (d2 < r && d2 <= d1) return "bob2";
     if (d1 < r) return "bob1";

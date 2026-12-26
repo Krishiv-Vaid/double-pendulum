@@ -86,6 +86,8 @@ visualization → export/UI.**
 | `experiments/sweeps.py` | 1D/2D parameter sweeps, tolerance sweeps |
 | `experiments/bifurcation.py` | strobed samples and periods over a parameter |
 | `experiments/compare.py` | two runs on one clock, separation and divergence time |
+| `experiments/swarm.py` | thousands of pendulums in short resumable chunks, for the live view |
+| `analysis/story.py` | plain-language notes on a run, computed from its data and a displaced twin |
 | `experiments/integrator_lab.py` | method comparison, RK4 convergence order |
 | `experiments/presets.py` | 25 presets with verified claims |
 | `experiments/challenges.py`, `art.py` | challenge evaluators, art-search heuristics |

@@ -139,6 +139,25 @@ to a temporary name and renamed, so an interrupted run never leaves a partial ma
 horizon. Intricate boundaries indicate sensitivity; they are not a proof that a
 set is fractal.
 
+### GPU preview
+
+The Fractal Explorer can draw maps in a WebGL2 fragment shader (`js/gpu.js`): the
+same RK4 formula and step as `compute_map`, but in 32-bit floats. Rounding is
+about 10⁹ times larger than in Python, so chaotic pixels can differ once
+errors have had time to grow. The browser tests require at least 98–99% of
+pixels to agree on 3 s runs (and check that a 5% change in g fails); the view
+has a button that measures the agreement for whatever is on screen. When a pixel
+is narrower than 2·10⁻⁶ rad, neighbouring pixels start to share a 32-bit angle
+and the view switches to Python. Exports always use Python.
+
+### Live swarm and thrown pendulums
+
+`experiments/swarm.py` integrates with RK4 at 1/240 s (energy error below 10⁻⁵ of
+the characteristic energy over 10 s in the tests). Chunks are cut at whole steps,
+so joining them gives bit-for-bit the same motion as one long run. A throw only
+measures the pointer: angular velocities are least-squares slopes over the last
+90 ms of the drag, and the motion after release is an ordinary simulation.
+
 ## Known limitations
 
 * RK4 maps at dt = 0.005 s are accurate enough for the large-scale structure.

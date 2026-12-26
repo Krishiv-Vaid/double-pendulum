@@ -55,7 +55,7 @@ export function normalizeVisual(v) {
   return out;
 }
 
-export const DEFAULT_PREFS = { sound: false, volume: 0.4 };
+export const DEFAULT_PREFS = { sound: false, volume: 0.4, tuned: true, why: true, thrown: false };
 
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
 

@@ -55,6 +55,7 @@ SYNC_POST = {
     "pivot": api.pivot_run,
     "analysis": api.analysis,
     "random": api.random_config,
+    "swarm": api.swarm_chunk,
 }
 
 JOB_KINDS = {
@@ -63,6 +64,7 @@ JOB_KINDS = {
     "lyapunov": api.lyapunov_run,
     "lyapunov_spectrum": api.lyapunov_spectrum,
     "compare": api.compare_runs,
+    "story": api.story_notes,
     "bifurcation": api.bifurcation_run,
     "poincare_live": api.poincare_live,
     "lyapunov_scan": api.lyapunov_scan,

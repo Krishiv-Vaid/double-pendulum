@@ -5,6 +5,7 @@ import { applyPreset } from "./controls.js";
 import { ACCENTS, THEMES, accent, reducedMotion, setAccent, setReducedMotion, setTheme, themeMode, toggleTheme } from "./theme.js";
 import { requestSimulation, setPlaying, stepFrames, jumpTo, togglePlay } from "./sim.js";
 import { bus, clock, decodeShare, setConfig, setVisual, state } from "./state.js";
+import { offerTour, startTour } from "./tour.js";
 import { $, ICONS, check, h, installTooltips, modal, popover, seg, toast } from "./ui.js";
 
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -20,11 +21,12 @@ export const VIEWS = [
   { id: "export", title: "Export Studio", short: "Export", sub: "GIF, MP4, WebM, PNG, SVG, CSV, JSON", icon: I('<path d="M12 3v12M7 8l5-5 5 5M5 21h14"/>') },
   { id: "challenges", title: "Challenges", short: "Challenges", sub: "Measurable experiments with feedback", icon: I('<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>') },
   { id: "academy", title: "Academy", short: "Academy", sub: "Guided lessons and documentation", icon: I('<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/>') },
+  { id: "swarm", title: "Live Swarm", short: "Swarm", sub: "Thousands of pendulums at once", icon: I('<path d="M12 3 7 9M12 3v7M12 3l5 6M12 3l8 3M12 3 4 6"/><path d="M4 14h0M8 13h0M12 15h0M16 13h0M20 14h0M6 18h0M10 19h0M14 19h0M18 18h0" stroke-width="2.6"/>') },
 ];
 
 // The rail groups the views by purpose; ids, hash routes and number keys are unchanged.
 const GROUPS = [
-  ["Explore", ["playground", "butterfly", "fractal", "phase", "lab"]],
+  ["Explore", ["playground", "butterfly", "swarm", "fractal", "phase", "lab"]],
   ["Create", ["studio", "gallery", "export"]],
   ["Learn and keep", ["experiments", "challenges", "academy"]],
 ];
@@ -181,6 +183,7 @@ function commands() {
     { label: "Toggle reduced motion", grp: "View", run: toggleMotion },
     { label: "Toggle 3D presentation", grp: "View", run: () => setVisual({ render3d: !state.visual.render3d }) },
     { label: "Chaos screensaver", grp: "View", run: toggleSaver },
+    { label: "Take the guided tour", grp: "Help", run: startTour },
     { label: "Keyboard shortcuts", grp: "Help", run: showHelp },
     ...state.presets.map((p) => ({ label: `Preset: ${p.title}`, grp: "Presets", run: () => { applyPreset(p); if (current !== "playground") navigate("playground"); } })),
   ];
@@ -221,9 +224,9 @@ function showHelp() {
   const rows = [["Space", "Play / pause"], ["← / →", "Step one sample (Shift: 1 s)"], ["R", "Reset to t = 0"], ["[ / ]", "Slower / faster playback"],
     ["V", "Toggle reverse playback"], ["B", "Bookmark this moment"], ["S", "Screenshot"], ["F", "Fullscreen stage"], ["Z", "Focus mode: only the stage"], ["T", "Toggle light / dark theme"],
     ["1–9", "Switch view"], ["⌘K / Ctrl+K", "Command palette"], ["Esc", "Close dialogs / exit screensaver"], ["?", "This help"]];
-  modal(h("div", {}, h("h3", {}, "Keyboard shortcuts"),
+  const m = modal(h("div", {}, h("div", { class: "row-between" }, h("h3", {}, "Keyboard shortcuts"), h("button", { class: "btn sm", type: "button", onclick: () => { m.close(); startTour(); } }, "Take the tour")),
     h("table", { class: "data" }, ...rows.map(([k, d]) => h("tr", {}, h("td", {}, h("kbd", {}, k)), h("td", {}, d)))),
-    h("p", { class: "faint" }, "On the Playground stage: scroll to zoom, drag empty space to pan, double-click to reset the view. When paused, drag a mass to set the initial angles; rod lengths stay fixed.")));
+    h("p", { class: "faint" }, "On the Playground stage: scroll to zoom, drag empty space to pan, double-click to reset the view. Grab a mass at any time and let go to throw it; hold still before letting go to release it at rest. Shift-drag moves only the lower arm.")));
 }
 
 const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 4];
@@ -272,7 +275,9 @@ async function boot() {
     toast(`Could not reach the Double Pendulum Simulator server: ${e.message}`, "err");
   }
   window.addEventListener("hashchange", route);
+  const arrived = location.hash; // a shared link or a deep link means they know where they are going
   route();
+  if (!arrived || arrived === "#/playground") offerTour();
   const q = new URLSearchParams(location.search);
   if (q.has("autoplay")) bus.on("sim", () => setPlaying(true));
   if (q.has("t")) bus.on("sim", () => jumpTo(+q.get("t")));

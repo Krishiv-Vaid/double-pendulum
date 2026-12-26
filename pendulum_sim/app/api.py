@@ -25,7 +25,7 @@ import numpy as np
 
 import pendulum_sim
 from pendulum_sim.analysis import events as ev
-from pendulum_sim.analysis import linear, lyapunov, poincare, spectral
+from pendulum_sim.analysis import linear, lyapunov, poincare, spectral, story
 from pendulum_sim.core import nlink, physics, pivot
 from pendulum_sim.core.config import METHODS, Initial, Numerics, Physical, SimConfig
 from pendulum_sim.core.integrators import integrate_rk4
@@ -39,6 +39,7 @@ from pendulum_sim.experiments import (
     integrator_lab,
     maps,
     presets,
+    swarm,
     sweeps,
 )
 
@@ -132,6 +133,7 @@ def meta(_body=None) -> dict:
             "max_samples": MAX_SAMPLES,
             "max_rk4_steps": MAX_RK4_STEPS,
             "max_ensemble": MAX_ENSEMBLE,
+            "max_swarm": MAX_SWARM,
             "max_map_pixels": maps.MAX_PIXELS,
         },
         "cpu_count": os.cpu_count(),
@@ -237,6 +239,55 @@ def compare_runs(body: dict, ctx=None) -> dict:
             "separation": arr(d, 5), "log10_separation": arr(log, 5), "divergence": r["divergence"],
             "time_scale": physics.natural_time_scale(a.physical),
             "metric": "||(wrap dθ1, wrap dθ2, τ dω1, τ dω2)||₂ with τ = sqrt(L1/g) of run A"}
+
+
+MAX_SWARM = 20_000
+
+
+def swarm_chunk(body: dict) -> dict:
+    """The next stretch of the live swarm. Pass back ``state`` to continue; leave it out to start."""
+    cfg = parse_config(body.get("config"))
+    p = cfg.physical
+    n = int(_num(body, "n", 2000, 2, MAX_SWARM, int))
+    spread = math.radians(_num(body, "spread_deg", 0.1, 1e-9, 180.0))
+    fps = _num(body, "fps", 60, 10, 120)
+    frames = int(_num(body, "frames", 30, 1, 240, int))
+    t0 = _num(body, "t0", 0.0, 0.0, 1e5)
+    tick = time.perf_counter()
+    try:
+        y0 = swarm.members(cfg.initial.state(), n, spread, str(body.get("shape", "line")),
+                           int(_num(body, "seed", 0, 0, 2**31, int)))
+        if body.get("state"):
+            y = np.frombuffer(base64.b64decode(str(body["state"]), validate=True), dtype="<f8")
+            if y.size != 4 * n or not np.all(np.isfinite(y)):
+                raise ValueError("state does not match the swarm")
+            y = y.reshape(n, 4)
+        else:
+            y, t0 = y0, 0.0
+        Y, d, y = swarm.advance(p, y, t0, frames, fps)
+    except (ValueError, FloatingPointError) as e:
+        raise ApiError(str(e)) from None
+    drift = None
+    if not p.has_forcing:
+        gap = np.abs(physics.total_energy(y, p) - physics.total_energy(y0, p))
+        drift = float(np.max(gap) / physics.characteristic_energy(p))
+    return {"n": n, "t0": t0, "fps": fps, "frames": frames, "t_next": t0 + frames / fps,
+            "theta": base64.b64encode(swarm.pack_angles(Y[:, :, :2])).decode("ascii"),
+            "divergence": base64.b64encode(swarm.pack_divergence(d)).decode("ascii"),
+            "log_range": [swarm.LOG_MIN, swarm.LOG_MAX],
+            "diverged_fraction": arr(np.mean(d[:, 1:] > 0.5, axis=1), 5),
+            "state": base64.b64encode(y.astype("<f8").tobytes()).decode("ascii"),
+            "energy_error": drift, "step": 1.0 / (fps * swarm.SUBSTEPS), "runtime_s": time.perf_counter() - tick}
+
+
+def story_notes(body: dict, ctx=None) -> dict:
+    """"Why did it do that?": notes computed from the run and from a displaced twin."""
+    cfg = parse_config(body.get("config"))
+    _check_budget(cfg, 2)
+    try:
+        return story.tell(cfg)
+    except FloatingPointError as e:
+        raise ApiError(f"integration failed: {e}") from None
 
 
 def export_csv(body: dict) -> tuple[str, str]:

@@ -84,7 +84,7 @@ function experiment(root, x) {
   const ex = [
     btn("PNG", need(() => {
       if (e.beforeExport) e.beforeExport();
-      const layers = [...(e.layers || []).map((l) => ({ el: l.el, canvas: () => l.canvas })), ...e.charts.map((c) => ({ el: c.el, canvas: () => c.snapshot(2) }))];
+      const layers = [...(e.layers || []).map((l) => ({ el: l.el, canvas: () => l.canvas, label: l.label })), ...e.charts.map((c) => ({ el: c.el, canvas: () => c.snapshot(2) }))];
       const cap = [e.summary(last.r).map(([k, v]) => `${k}: ${v}`).join("  ·  ")];
       if (last.req.config) cap.push(describe(last.req.config)); else if (last.req.a) cap.push(`A: ${describe(last.req.a)}`, `B: ${describe(last.req.b)}`);
       composePNG(layers, x.title, cap).toBlob((b) => download(b, `${name()}.png`), "image/png");

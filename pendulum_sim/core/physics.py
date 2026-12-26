@@ -213,6 +213,11 @@ def natural_time_scale(p: Physical) -> float:
     return float(np.sqrt(p.L1 / p.g))
 
 
+def characteristic_energy(p: Physical) -> float:
+    """(m1+m2) g L1 + m2 g L2 (J): the natural size of the energies involved."""
+    return (p.m1 + p.m2) * p.g * p.L1 + p.m2 * p.g * p.L2
+
+
 def energy_for_omega1(theta1, theta2, omega2, energy, p: Physical):
     """Return the positive omega1 giving total energy ``energy``, or NaN if the
     requested energy is not reachable from (theta1, theta2, omega2)."""

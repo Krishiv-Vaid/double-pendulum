@@ -8,6 +8,7 @@
 //
 // It must load before js/main.js (it is the first module script on the page).
 
+window.PENDULUM_WEB_BACKEND = true; // lets views pick lighter defaults
 const CFG = Object.assign(
   {
     pyodide: "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/",

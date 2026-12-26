@@ -80,6 +80,6 @@ export function stepFrames(n) {
 
 export function jumpTo(t) {
   const s = state.sim;
-  if (!s) return;
+  if (!s || !Number.isFinite(t)) return;
   clock.set(Math.max(0, Math.min(s.tEnd, t)));
 }

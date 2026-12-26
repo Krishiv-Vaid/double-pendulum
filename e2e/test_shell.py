@@ -52,7 +52,7 @@ def test_theme_modes_and_accent_persist(open_page):
     page.get_by_role("button", name="System").click()
     assert html.get_attribute("data-theme") == "light"
     page.emulate_media(color_scheme="dark")
-    assert html.get_attribute("data-theme") == "dark"
+    page.wait_for_function("document.documentElement.dataset.theme === 'dark'")  # the change arrives as an event
     page.get_by_role("button", name="Light").click()
     page.get_by_role("button", name="Blue").click()
     # The saved choice is applied by the head script, before the stylesheet paints.

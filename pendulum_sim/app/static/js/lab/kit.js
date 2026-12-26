@@ -31,7 +31,7 @@ export const b = (...c) => h("b", {}, ...c);
 /** Compose what the results area shows (canvases at their on-screen places) into one image. */
 export function composePNG(layers, title, lines, scale = 2) {
   const pad = 24;
-  const parts = layers.map(({ el, canvas }) => ({ r: el.getBoundingClientRect(), c: canvas() })).filter((p) => p.r.width);
+  const parts = layers.map(({ el, canvas, label }) => ({ r: el.getBoundingClientRect(), c: canvas(), label })).filter((p) => p.r.width);
   const left = Math.min(...parts.map((p) => p.r.left)), top = Math.min(...parts.map((p) => p.r.top));
   const width = Math.max(...parts.map((p) => p.r.right)) - left, height = Math.max(...parts.map((p) => p.r.bottom)) - top;
   const out = document.createElement("canvas"), g = out.getContext("2d");
@@ -52,6 +52,7 @@ export function composePNG(layers, title, lines, scale = 2) {
     const x = p.r.left - left + pad, y = p.r.top - top + pad + head;
     g.fillStyle = token("panel"); g.beginPath(); g.roundRect(x - 6, y - 6, p.r.width + 12, p.r.height + 12, 8); g.fill();
     g.drawImage(p.c, x, y, p.r.width, p.r.height);
+    if (p.label) { g.fillStyle = token("text"); g.font = font(12, 600); g.fillText(p.label, x + 12, y + 12); }
   }
   return out;
 }
@@ -76,7 +77,7 @@ export const PARAMS = [
 
 /** One line that says which system was studied (used in captions). */
 export function describe(c) {
-  const p = c.physical, i = c.initial, g = (v) => String(Number((+v).toPrecision(5)));
+  const p = c.physical, i = c.initial, g = (v) => String(Number((+v).toPrecision(9)));
   const drive = p.drive_amplitude ? `, drive ${g(p.drive_amplitude)} N·m at ${g(p.drive_frequency)} rad/s` : "";
   const damp = p.damping1 || p.damping2 ? `, damping ${g(p.damping1)} / ${g(p.damping2)}` : "";
   return `θ₁ ${g(i.theta1_deg)}°, θ₂ ${g(i.theta2_deg)}°, ω ${g(i.omega1)} / ${g(i.omega2)} rad/s, m ${g(p.m1)} / ${g(p.m2)} kg, L ${g(p.L1)} / ${g(p.L2)} m, g ${g(p.g)} m/s²${damp}${drive}`;

@@ -64,6 +64,7 @@ export const compare = {
     const boxA = h("div", { class: "stage-wrap" }), boxB = h("div", { class: "stage-wrap" });
     stages.append(boxA, boxB);
     const sa = new Stage(boxA, { toolbar: false }), sb = new Stage(boxB, { toolbar: false });
+    sa.label = "Run A"; sb.label = "Run B";
     hudName(sa, "Run A"); hudName(sb, "Run B");
     const lc = new LocalClock(1), tr = miniTransport(lc);
     const cS = card(), cT = card();

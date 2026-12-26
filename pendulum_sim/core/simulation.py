@@ -91,8 +91,7 @@ class Result:
     @property
     def energy_scale(self) -> float:
         """Characteristic energy (m1+m2) g L1 + m2 g L2 (J)."""
-        p = self.p
-        return (p.m1 + p.m2) * p.g * p.L1 + p.m2 * p.g * p.L2
+        return physics.characteristic_energy(self.p)
 
     @cached_property
     def positions(self):

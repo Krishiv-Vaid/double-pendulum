@@ -1,12 +1,13 @@
 // Playground: the main simulation lab with the Chaos Time Machine.
 
-import { api, download } from "../api.js";
+import { api, download, runJob } from "../api.js";
 import { setSound, setVolume, sonify } from "../audio.js";
 import { LineChart } from "../charts.js";
 import { Timeline, applyPreset, configControls, eventColor, presetPicker, visualControls } from "../controls.js";
 import { seriesStyle } from "../palettes.js";
-import { perf, runSimulation, setPlaying, stepFrames, jumpTo } from "../sim.js";
+import { perf, requestSimulation, runSimulation, setPlaying, stepFrames, jumpTo } from "../sim.js";
 import { Stage } from "../stage.js";
+import { wrapDeg } from "../throw.js";
 import { bus, clock, cloneDeep, encodeShare, lerpAt, setConfig, setPrefs, state } from "../state.js";
 import { ICONS, btn, check, fmt, fmtSig, h, hint, panel, section, select, slider, toast, workspace } from "../ui.js";
 import { saveExperimentDialog } from "./experiments.js";
@@ -34,7 +35,8 @@ export function mount(root) {
   const sound = section("Sound", false,
     check("Enable sound", state.prefs.sound, (on) => { setPrefs({ sound: on }); setSound(on); }),
     vol,
-    hint("An artistic mapping: |ω₂| → pitch, |v₂| → volume, kinetic energy → timbre, x₂ → stereo, rotations → clicks. Real pendulums do not make these sounds."));
+    check("Keep notes in key", state.prefs.tuned !== false, (on) => setPrefs({ tuned: on })),
+    hint("Each mass is a voice: the faster its arm turns, the higher the note, and the more kinetic energy it has, the louder. When energy swaps, one voice hands over to the other. A bell marks a flip. A real pendulum is silent."));
   left.append(h("div", { class: "panel-body stack" }, pp, h("div", { class: "btn-row even" }, rand,
     btn("Save", () => saveExperimentDialog(), { cls: "sm", icon: ICONS.save, tip: "Save to the notebook" }),
     btn("Share", () => share(), { cls: "sm", icon: ICONS.share, tip: "Copy a link that encodes this configuration" }))), cc, vc, sound);
@@ -44,16 +46,28 @@ export function mount(root) {
   const centre = h("div", { class: "stage-wrap" });
   const stage = new Stage(centre, {
     draggable: true,
-    onDragEnd: (t1, t2) => {
-      const c = cloneDeep(state.config);
-      c.initial.theta1_deg = +t1.toFixed(2); c.initial.theta2_deg = +t2.toFixed(2);
-      c.initial.omega1 = 0; c.initial.omega2 = 0;
-      stage.r.override = null;
+    onGrab: () => { wasPlaying = clock.playing; setPlaying(false); caption.classList.remove("show"); },
+    onDrag: (o, v) => {
+      hudA.textContent = `θ₁ ${fmt(wrapDeg(o.th1), 1)}°   θ₂ ${fmt(wrapDeg(o.th2), 1)}°`;
+      hudB.textContent = `ω₁ ${fmt(v.w1, 1)}   ω₂ ${fmt(v.w2, 1)} rad/s on release`;
+    },
+    onRelease: (o, v, moved) => {
+      if (!o || !moved) { stage.r.override = null; setPlaying(wasPlaying); return; }
+      const c = cloneDeep(state.config), thrown = Math.hypot(v.w1, v.w2) > 0.15;
+      c.initial = { theta1_deg: +wrapDeg(o.th1).toFixed(3), theta2_deg: +wrapDeg(o.th2).toFixed(3), omega1: thrown ? +v.w1.toFixed(4) : 0, omega2: thrown ? +v.w2.toFixed(4) : 0 };
+      playNext = thrown || wasPlaying;
       setConfig(c);
-      toast(`Initial angles set to θ₁ = ${t1.toFixed(1)}°, θ₂ = ${t2.toFixed(1)}° (at rest)`, "ok");
+      requestSimulation(0); // at once: the pose waits on screen until the new run is in
+      grabHint.remove();
+      setPrefs({ thrown: true });
+      toast(thrown ? `Thrown with ω₁ = ${fmt(v.w1, 1)}, ω₂ = ${fmt(v.w2, 1)} rad/s${v.capped ? " (limited)" : ""}` : `Released at rest from ${fmt(c.initial.theta1_deg, 1)}°, ${fmt(c.initial.theta2_deg, 1)}°`, "ok");
     },
   });
-  stage.canDrag = () => !clock.playing;
+  let wasPlaying = false, playNext = false;
+  const grabHint = h("div", { class: "grab-hint" }, "Grab a mass and throw it");
+  if (!state.prefs.thrown) stage.el.append(grabHint);
+  const caption = h("div", { class: "why", role: "status" });
+  stage.el.append(caption);
   stage.redraw = () => stage.draw(clock.t, 0);
   const hudName = h("div", { class: "name" }), hudTime = h("div", { class: "big" }), hudA = h("div", { class: "row extra" }), hudB = h("div", { class: "row extra" });
   stage.hud.append(hudName, hudTime, hudA, hudB);
@@ -97,12 +111,14 @@ export function mount(root) {
   }
   const cmpBox = h("div", {}, hint("Mark two moments with A and B to compare the states."));
   const marks = { A: null, B: null };
+  const whyList = h("ul", { class: "events notes" }), whyOn = check("Show on the stage while playing", state.prefs.why !== false, (on) => { setPrefs({ why: on }); caption.classList.remove("show"); });
+  const why = section("Why did it do that?", true, whyList, whyOn);
   const events = section("Events", true, evList), evCount = h("span", { class: "sum" });
   events.querySelector("summary").append(evCount);
   right.append(
     panel("State", h("div", { class: "stack" }, arms, ro)),
     panel(null, h("div", {}, energyBox, errBox)),
-    h("div", { class: "panel" }, events,
+    h("div", { class: "panel" }, why, events,
       section("Compare two moments", false, h("div", { class: "btn-row" }, btn("Set A here", () => setMark("A"), { cls: "sm" }), btn("Set B here", () => setMark("B"), { cls: "sm" })), cmpBox),
       section("Performance", false, perfBox)));
 
@@ -155,7 +171,43 @@ export function mount(root) {
     }
   }
 
-  function onSim(s) {
+  // ---- plain-language notes, computed from this run by the Python engine
+  let notes = [], noteJob = null, noteTimer = null;
+  function askWhy(s) {
+    clearTimeout(noteTimer);
+    if (noteJob) noteJob.cancel();
+    notes = []; caption.classList.remove("show");
+    whyList.replaceChildren(h("li", { class: "faint" }, "Reading the run…"));
+    noteTimer = setTimeout(async () => {
+      const job = noteJob = runJob("story", { config: s.config });
+      try {
+        const r = await job.promise;
+        if (noteJob !== job) return;
+        notes = r.notes;
+        const skipped = r.counts.flip - notes.filter((n) => n.kind === "flip").length;
+        whyList.replaceChildren(...notes.map((n) => h("li", {}, h("button", { type: "button", onclick: () => { jumpTo(Math.max(0, n.from - 0.2)); setPlaying(true); } },
+          h("span", { class: "mono" }, `${fmt(n.t, 1)} s`), h("span", {}, h("b", {}, n.title), h("span", { class: "why-text" }, n.text))))),
+          skipped > 0 ? h("li", { class: "faint" }, `${skipped} more flips are listed under Events.`) : "");
+      } catch (e) { if (noteJob === job && e.message !== "cancelled") whyList.replaceChildren(h("li", { class: "faint" }, `No notes: ${e.message}`)); }
+    }, 500);
+  }
+  cleanups.push(() => { clearTimeout(noteTimer); if (noteJob) noteJob.cancel(); noteJob = null; });
+  let shownNote = null;
+  function showNote(t) {
+    if (state.prefs.why === false || !notes.length) return;
+    // Each note stays up for four seconds of real time, however fast playback runs.
+    let n = null;
+    if (clock.playing && !clock.reverse) for (const q of notes) if (t >= q.t && t < q.t + 4 * clock.speed) n = q;
+    if (n === shownNote) return;
+    shownNote = n;
+    if (n) caption.replaceChildren(h("b", {}, n.title), h("span", {}, n.text));
+    caption.classList.toggle("show", !!n);
+  }
+
+  function onSim(s, { recolour = false } = {}) {
+    stage.r.override = null;
+    if (!recolour) askWhy(s);
+    if (playNext) { playNext = false; setPlaying(true); }
     stage.r.setBodies([s]);
     stage.r.setGhost(state.ghost);
     chE.set([["E", s.E], ["T", s.T], ["V", s.V]].map(([label, y], i) => ({ x: s.t, y, label, color: seriesStyle(i).color, dash: [], width: i ? 1.2 : 2 })));
@@ -187,6 +239,7 @@ export function mount(root) {
     sonify(t / s.dt, clock.playing);
     chE.setCursor(t); chErr.setCursor(t);
     tl.tick();
+    showNote(t);
     const now = performance.now();
     if (clock.playing && now - lastText < 66) return;
     lastText = now;
@@ -198,7 +251,7 @@ export function mount(root) {
     put(R.err, s.errKind === "(E-E0)/|E0|" ? fmtSig(L(s.err), 2) : "n/a"); put(R.errc, fmtSig(L(s.errChar), 2));
     put(R.v2, `${fmt(L(s.speed2), 2)} m/s`); put(R.Lz, `${fmt(L(s.Lz), 2)} kg·m²/s`);
     put(timeB, fmt(t, 2));
-    if (state.visual.hud) {
+    if (state.visual.hud && !stage.r.override) {
       hudTime.replaceChildren(fmt(t, 2), h("small", {}, ` s${clock.speed !== 1 || clock.reverse ? `  ${clock.reverse ? "−" : ""}${clock.speed}×` : ""}`));
       put(hudA, `θ₁ ${deg(L(s.th1))}   θ₂ ${deg(L(s.th2))}`); put(hudB, `E ${fmt(L(s.E), 3)} J`);
     }
@@ -211,7 +264,7 @@ export function mount(root) {
   cleanups.push(
     bus.on("sim", onSim),
     bus.on("frame", onFrame),
-    bus.on("sim:loading", (on) => stage.setLoading(on)),
+    bus.on("sim:loading", (on) => { stage.setLoading(on && !stage.r.override); if (!on) stage.r.override = null; }),
     bus.on("play", (p) => { playBtn.innerHTML = p ? ICONS.pause : ICONS.play; }),
     bus.on("cmd:screenshot", () => stage.screenshot()),
     bus.on("cmd:fullscreen", () => stage.fullscreen()),

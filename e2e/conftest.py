@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import threading
+import time
 
 import pytest
 
@@ -19,7 +20,7 @@ pytest.importorskip("playwright.sync_api", reason='install the "e2e" extra')
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 VIEWS = ("playground", "studio", "butterfly", "fractal", "phase", "lab",
-         "experiments", "gallery", "export", "challenges", "academy")
+         "experiments", "gallery", "export", "challenges", "academy", "swarm")
 
 
 @pytest.fixture(scope="session")
@@ -37,7 +38,7 @@ def base_url(tmp_path_factory):
 def browser():
     path = os.environ.get("CHROMIUM_PATH")
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path=path)
+        b = p.chromium.launch(executable_path=path, args=["--enable-unsafe-swiftshader"])
         yield b
         b.close()
 
@@ -77,5 +78,14 @@ def state(page, expr):
         " return new Function(...Object.keys(m), 'return (' + e + ')')(...Object.values(m)); }", expr)
 
 
+def wait_state(page, expr, timeout=20.0):
+    """Wait until an expression over the app's modules is true. (Playwright's
+    wait_for_function does not await: an async predicate would pass at once.)"""
+    end = time.monotonic() + timeout
+    while not state(page, f"!!({expr})"):
+        assert time.monotonic() < end, f"timed out waiting for {expr}"
+        page.wait_for_timeout(30)
+
+
 def wait_sim(page):
-    page.wait_for_function("async () => !!(await import('/js/state.js')).state.sim")
+    wait_state(page, "state.sim")

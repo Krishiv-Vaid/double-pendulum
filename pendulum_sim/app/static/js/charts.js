@@ -370,17 +370,20 @@ export class Heatmap extends Base {
   inside([x, y]) { return x >= this.xr[0] && x <= this.xr[1] && y >= this.yr[0] && y <= this.yr[1]; }
 
   set(data, nx, ny, xr, yr, opts = {}) {
-    Object.assign(this, { data, nx, ny, xr, yr });
+    Object.assign(this, { data, nx, ny, xr, yr, dx: xr, dy: yr });
     Object.assign(this.opts, opts);
     this.note = null;
     this.paint();
     this.draw();
   }
 
+  /** Look at other axis ranges without new data: the picture moves and scales at once. */
+  setView(xr, yr) { this.xr = xr; this.yr = yr; this.draw(); }
+
   valueAt(x, y) {
     if (!this.data) return NaN;
-    const i = Math.floor(((x - this.xr[0]) / (this.xr[1] - this.xr[0])) * this.nx);
-    const j = Math.floor(((y - this.yr[0]) / (this.yr[1] - this.yr[0])) * this.ny);
+    const i = Math.floor(((x - this.dx[0]) / (this.dx[1] - this.dx[0])) * this.nx);
+    const j = Math.floor(((y - this.dy[0]) / (this.dy[1] - this.dy[0])) * this.ny);
     if (i < 0 || j < 0 || i >= this.nx || j >= this.ny) return NaN;
     return this.data[j * this.nx + i];
   }
@@ -446,7 +449,11 @@ export class Heatmap extends Base {
       fwd: (x, y) => [ox + ((x - xr[0]) / (xr[1] - xr[0])) * W, oy + H - ((y - yr[0]) / (yr[1] - yr[0])) * H],
     };
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(this.img, ox, oy, W, H);
+    ctx.save(); ctx.beginPath(); ctx.rect(ox, oy, W, H); ctx.clip();
+    if (this.dx !== xr || this.dy !== yr) { ctx.fillStyle = token("stage"); ctx.fillRect(ox, oy, W, H); }
+    const [ax, ay] = this.map.fwd(this.dx[0], this.dy[1]), [bx, by] = this.map.fwd(this.dx[1], this.dy[0]);
+    ctx.drawImage(this.img, ax, ay, bx - ax, by - ay);
+    ctx.restore();
     ctx.strokeStyle = token("border-strong"); ctx.lineWidth = 1; ctx.strokeRect(ox - 0.5, oy - 0.5, W + 1, H + 1);
     ctx.font = mono(); ctx.fillStyle = token("text-3");
     ctx.textAlign = "center"; ctx.textBaseline = "top";
