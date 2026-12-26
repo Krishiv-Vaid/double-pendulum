@@ -114,18 +114,20 @@ export function paletteGrid(onPick) {
 /** Visual settings. `full` adds the studio-only controls. */
 export function visualControls({ full = false, open = [] } = {}) {
   const v = state.visual;
-  const V = (key, o) => slider({ ...o, value: v[key], onInput: (x) => setVisual({ [key]: x }) });
+  const live = {}; // controls by the setting they show
+  const keep = (key, el) => (live[key] = el);
+  const V = (key, o) => keep(key, slider({ ...o, value: v[key], onInput: (x) => setVisual({ [key]: x }) }));
   const parts = [];
   parts.push(section("Trail", open.includes("palette"),
     paletteGrid(),
-    select({ label: "Trail mode", value: v.trail, options: TRAIL_MODES, onChange: (x) => setVisual({ trail: x }) }),
+    keep("trail", select({ label: "Trail mode", value: v.trail, options: TRAIL_MODES, onChange: (x) => setVisual({ trail: x }) })),
     V("trailSeconds", { label: "Trail length", unit: "s", min: 0.1, max: 30, step: 0.1, digits: 1 }),
     V("trailWidth", { label: "Trail width", unit: "px", min: 0.5, max: 8, step: 0.1, digits: 1 }),
     V("glow", { label: "Bloom", min: 0, max: 0.25, step: 0.01, digits: 2, tip: "A faint bloom around the trail; a rendering effect only" }),
   ));
   if (full) {
     parts.push(section("Particles", open.includes("particles"),
-      select({ label: "Effect", value: v.particles, options: PARTICLES, onChange: (x) => setVisual({ particles: x }) }),
+      keep("particles", select({ label: "Effect", value: v.particles, options: PARTICLES, onChange: (x) => setVisual({ particles: x }) })),
       V("particleRate", { label: "Emission rate", min: 0, max: 5, step: 0.05, digits: 2 }),
       V("particleLife", { label: "Lifetime", unit: "s", min: 0.1, max: 5, step: 0.05, digits: 2 }),
       V("particleSize", { label: "Size", min: 0.2, max: 4, step: 0.05, digits: 2 }),
@@ -133,25 +135,28 @@ export function visualControls({ full = false, open = [] } = {}) {
       V("particleOpacity", { label: "Opacity", min: 0.05, max: 1, step: 0.01, digits: 2 }),
       hint("Particles are purely decorative; they never touch the numerical simulation.")));
     parts.push(section("Camera", open.includes("camera"),
-      select({ label: "Mode", value: v.camera, options: [["static", "Static (centre on pivot)"], ["autofit", "Auto-fit"], ["follow", "Follow lower mass"]], onChange: (x) => setVisual({ camera: x }) }),
+      keep("camera", select({ label: "Mode", value: v.camera, options: [["static", "Static (centre on pivot)"], ["autofit", "Auto-fit"], ["follow", "Follow lower mass"]], onChange: (x) => setVisual({ camera: x }) })),
       V("zoom", { label: "Zoom", min: 0.3, max: 4, step: 0.01, digits: 2 }),
       V("easing", { label: "Camera easing", min: 0.01, max: 0.6, step: 0.01, digits: 2 }),
       V("motionBlur", { label: "Motion blur", min: 0, max: 0.95, step: 0.01, digits: 2 }),
       hint("Scroll to zoom and drag empty space to pan. Double-click resets the view. Scaling is uniform, so the geometry is never distorted.")));
     parts.push(section("Scene", open.includes("scene"),
-      select({ label: "Background", value: v.background, options: BACKGROUNDS, onChange: (x) => setVisual({ background: x }) }),
+      keep("background", select({ label: "Background", value: v.background, options: BACKGROUNDS, onChange: (x) => setVisual({ background: x }) })),
       V("massSize", { label: "Mass size", min: 0.3, max: 3, step: 0.05, digits: 2 }),
-      check("Show rods", v.rods, (x) => setVisual({ rods: x })),
-      check("Show pivot", v.showPivot, (x) => setVisual({ showPivot: x }))));
+      keep("rods", check("Show rods", v.rods, (x) => setVisual({ rods: x }))),
+      keep("showPivot", check("Show pivot", v.showPivot, (x) => setVisual({ showPivot: x })))));
   }
   parts.push(section("Overlays", open.includes("overlays"),
-    check("Readout on the stage", v.hud, (x) => setVisual({ hud: x })),
-    check("Metric grid + scale bar", v.grid, (x) => setVisual({ grid: x })),
-    check("Centre-of-mass tracker", v.com, (x) => setVisual({ com: x })),
-    select({ label: "Vectors at lower mass", value: v.vectors, options: [["none", "None"], ["velocity", "Velocity v₂"], ["acceleration", "Acceleration a₂"]], onChange: (x) => setVisual({ vectors: x }),
-      tip: "Vectors at the current trajectory sample only — not a vector field over the 4D state space" }),
-    check("3D presentation", v.render3d, (x) => setVisual({ render3d: x }), "A perspective rendering of the same planar motion; no extra degree of freedom")));
-  return h("div", {}, ...parts);
+    keep("hud", check("Readout on the stage", v.hud, (x) => setVisual({ hud: x }))),
+    keep("grid", check("Metric grid + scale bar", v.grid, (x) => setVisual({ grid: x }))),
+    keep("com", check("Centre-of-mass tracker", v.com, (x) => setVisual({ com: x }))),
+    keep("vectors", select({ label: "Vectors at lower mass", value: v.vectors, options: [["none", "None"], ["velocity", "Velocity v₂"], ["acceleration", "Acceleration a₂"]], onChange: (x) => setVisual({ vectors: x }),
+      tip: "Vectors at the current trajectory sample only — not a vector field over the 4D state space" })),
+    keep("render3d", check("3D presentation", v.render3d, (x) => setVisual({ render3d: x }), "A perspective rendering of the same planar motion; no extra degree of freedom"))));
+  const el = h("div", {}, ...parts);
+  // Presets, saved artworks and the art generator change these settings too.
+  el.unsub = bus.on("visual", (now, patch) => { for (const key of Object.keys(patch || {})) if (live[key] && !live[key].contains(document.activeElement)) live[key].set(now[key]); });
+  return el;
 }
 
 export function presetPicker(onPick) {

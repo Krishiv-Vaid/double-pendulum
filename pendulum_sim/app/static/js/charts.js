@@ -207,7 +207,7 @@ export class LineChart extends Base {
     for (const l of this.hlines) {
       ctx.save(); ctx.setLineDash([5, 4]); ctx.strokeStyle = l.color || token("fg-3"); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(L, sy(l.y)); ctx.lineTo(w - R, sy(l.y)); ctx.stroke();
-      if (l.label) { ctx.fillStyle = token("text-2"); ctx.textAlign = "right"; ctx.textBaseline = "bottom"; ctx.font = font(10.5); ctx.fillText(l.label, w - R - 2, sy(l.y) - 3); }
+      if (l.label) { ctx.fillStyle = token("text-2"); ctx.textAlign = l.left ? "left" : "right"; ctx.textBaseline = l.left ? "top" : "bottom"; ctx.font = font(10.5); ctx.fillText(l.label, l.left ? L + 4 : w - R - 2, sy(l.y) + (l.left ? 4 : -3)); }
       ctx.restore();
     }
 

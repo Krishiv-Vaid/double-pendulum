@@ -283,5 +283,5 @@ export function mount(root) {
     } catch (e) { toast(e.message, "err"); }
   }
 
-  return () => { cleanups.forEach((u) => u && u()); stage.destroy(); chE.destroy(); chErr.destroy(); };
+  return () => { vc.unsub(); cleanups.forEach((u) => u && u()); stage.destroy(); chE.destroy(); chErr.destroy(); };
 }

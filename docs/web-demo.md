@@ -41,6 +41,8 @@ flowchart LR
 |---|---|---|
 | Start-up | instant | ~30 MB download on the first visit (cached afterwards), a few seconds after that |
 | Speed | native; big maps use every core | about 2–3× slower, one core per worker |
+| Live Swarm | starts with 3,000 pendulums | starts with 1,000 |
+| Run notes ("Why did it do that?") | well under a second | several seconds after the first load |
 | MP4 export | yes, with `imageio-ffmpeg` | no (GIF, WebM, PNG, SVG, CSV and JSON work) |
 | Saved experiments | `~/.pendulum_sim/` | this browser only |
 

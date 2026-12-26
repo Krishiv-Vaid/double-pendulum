@@ -39,3 +39,18 @@ jobs:
         env:
           MPLBACKEND: Agg
         run: python double_pendulum.py --no-show --t-max 5
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: |
+          pip install -e ".[dev,e2e]"
+          playwright install --with-deps chromium
+      - name: Browser tests
+        run: pytest e2e -q -n 4

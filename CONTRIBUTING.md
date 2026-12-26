@@ -46,5 +46,7 @@ pytest -q && ruff check .
 python scripts/generate_gallery.py            # all GIFs + MP4 (~4 min)
 python scripts/generate_gallery.py --only hero-chaos
 python scripts/build_gallery_docs.py          # refresh docs/gallery.md
+python scripts/take_screenshots.py            # README screenshots (needs the e2e extra)
+python scripts/profile_app.py                 # dashboard frame rate on your machine
 python -m pendulum_sim bench                     # refresh benchmarks/results.{json,md}
 ```

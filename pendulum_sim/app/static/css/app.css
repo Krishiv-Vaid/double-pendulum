@@ -523,8 +523,9 @@ table.data td.num, table.data th.num { font-family: var(--mono); text-align: rig
 .why.show { opacity: 1; transform: none; }
 .why b { display: block; color: var(--text); font-weight: 600; }
 .why:empty { display: none; }
-.stage:has(.why.show) .grab-hint { display: none; }
-.reduced-motion .why { transition: none; }
+.grab-hint { transition: opacity 200ms 250ms; } /* waits until a fading caption is gone */
+.stage:has(.why.show) .grab-hint { opacity: 0; transition: none; }
+.reduced-motion .why, .reduced-motion .grab-hint { transition: none; }
 .notes button { align-items: baseline; }
 .notes .mono { white-space: nowrap; color: var(--text-3); }
 .notes b { display: block; font-weight: 600; color: var(--text); }

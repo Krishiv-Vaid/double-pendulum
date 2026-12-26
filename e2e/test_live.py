@@ -128,3 +128,26 @@ def test_sound_is_off_until_asked_and_follows_the_energy(open_page):
     page.keyboard.press("Escape")
     state(page, "setPlaying(true)")
     page.wait_for_timeout(400)
+
+
+def test_kept_trail_layer_matches_a_fresh_drawing(open_page):
+    """The "whole path" trail keeps finished parts between frames. After playing,
+    jumping back, zooming and changing colours it must look as if drawn anew."""
+    page = open_page()
+    wait_sim(page)
+    worst = page.evaluate("""async () => {
+      const { PendulumRenderer } = await import('/js/renderer.js');
+      const { state, DEFAULT_VISUAL } = await import('/js/state.js');
+      const make = () => new PendulumRenderer(document.createElement('canvas'), { fixedSize: [500, 400] });
+      const kept = make(), out = []; kept.setBodies([state.sim]);
+      const px = (r) => r.canvas.getContext('2d').getImageData(0, 0, 500, 400).data;
+      const check = (v, t) => { kept.setVisual(v); kept.draw(t, 0); const fresh = make(); fresh.setBodies([state.sim]);
+        fresh.setVisual(v); fresh.draw(t, 0); const a = px(kept), b = px(fresh); let sum = 0, ink = 0;
+        for (let i = 0; i < a.length; i++) { sum += Math.abs(a[i] - b[i]); if (i % 4 === 0 && b[i] > 90) ink++; }
+        out.push([sum / a.length, ink]); };
+      const v = { ...DEFAULT_VISUAL, trail: 'full' };
+      kept.setVisual(v); for (let t = 0; t < 12; t += 0.21) kept.draw(t, 0.016);
+      check(v, 12); check(v, 3); check({ ...v, zoom: 1.5 }, 9); check({ ...v, palette: 'gray' }, 10);
+      check({ ...v, trail: 'exposure' }, 11); check(v, 11.5);
+      return out; }""")
+    assert all(diff < 0.05 and ink > 100 for diff, ink in worst), worst

@@ -184,5 +184,5 @@ ${paths}
     bus.on("cmd:fullscreen", () => stage.fullscreen()),
   );
   if (state.sim) stage.r.setBodies([state.sim]); else runSimulation();
-  return () => { cleanups.forEach((u) => u()); stage.destroy(); if (job) job.cancel(); };
+  return () => { vc.unsub(); cleanups.forEach((u) => u()); stage.destroy(); if (job) job.cancel(); };
 }

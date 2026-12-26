@@ -131,3 +131,26 @@ def test_reduced_motion_follows_the_system(browser, base_url):
     page.goto(base_url)
     assert "reduced-motion" in page.locator("html").get_attribute("class")
     ctx.close()
+
+
+def test_visual_controls_follow_changes_made_elsewhere(open_page):
+    page = open_page("studio")
+    wait_sim(page)
+    state(page, "setVisual({ trail: 'exposure', trailWidth: 3.5 })")
+    assert page.get_by_label("Trail mode").input_value() == "exposure"
+    assert page.get_by_label("Trail width value").input_value() == "3.5"
+
+
+def test_grab_hint_never_overlaps_a_caption(open_page):
+    page = open_page("playground")
+    page.wait_for_selector(".notes .why-text")
+    state(page, "(jumpTo(2.8), setPlaying(true))")
+    page.wait_for_selector(".why.show")
+    seen = page.evaluate("""() => new Promise((done) => {
+      let worst = 0, stopped = false; const t0 = performance.now();
+      const o = (s) => +getComputedStyle(document.querySelector(s)).opacity;
+      const tick = () => { worst = Math.max(worst, Math.min(o('.why'), o('.grab-hint')));
+        if (!stopped && performance.now() - t0 > 300) {
+          stopped = true; import('/js/sim.js').then((m) => m.setPlaying(false)); }
+        if (performance.now() - t0 > 1200) done(worst); else requestAnimationFrame(tick); }; tick(); })""")
+    assert seen < 0.1

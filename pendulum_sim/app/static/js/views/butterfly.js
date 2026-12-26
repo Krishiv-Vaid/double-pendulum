@@ -96,7 +96,7 @@ export function mount(root) {
     series.push({ x: t, y: nul(r.median_log10_separation), color: token("text"), width: 2.2, label: "median" });
     if (r.numerical_control_log10) series.push({ x: t, y: nul(r.numerical_control_log10), color: token("fg-2"), dash: [5, 4], width: 1.5, label: "numerical control (Δt vs Δt/2)" });
     chSep.set(series);
-    chSep.setHLines([{ y: Math.log10(r.threshold), color: token("fg-2"), label: `threshold ${r.threshold}` }]);
+    chSep.setHLines([{ left: true, y: Math.log10(r.threshold), color: token("fg-2"), label: `threshold ${r.threshold}` }]);
     const firstDiv = r.stats.min_divergence_time;
     chSep.setMarkers(firstDiv !== null ? [{ x: firstDiv, label: "first divergence", color: token("fg") }] : []);
     chAng.set([{ x: t, y: nul(r.angular_difference2), color: token("accent") }]);

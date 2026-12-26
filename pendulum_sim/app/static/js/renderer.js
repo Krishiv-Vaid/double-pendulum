@@ -94,14 +94,14 @@ export class PendulumRenderer {
     const changed = exposureKeys.some((k) => this.visual[k] !== v[k] || JSON.stringify(this.visual.custom) !== JSON.stringify(v.custom));
     this.visual = { ...v };
     this.pal = sampler(paletteStops(v.palette, v.custom));
-    if (changed) this.expIdx = -1;
+    if (changed) { this.expIdx = -1; this.pathSig = null; }
   }
 
   resetEffects() {
     this.particles = [];
     this.rng = mulberry32(7);
     this.prevT = null;
-    this.expIdx = -1;
+    this.expIdx = -1; this.pathSig = null;
     this.cam.init = false;
     this.comTrail = [];
   }
@@ -354,6 +354,7 @@ export class PendulumRenderer {
     ctx.globalCompositeOperation = this.lightBg ? "source-over" : "lighter";
     ctx.lineCap = "round"; ctx.lineJoin = "round";
     const budget = Math.max(60, Math.floor(60000 / this.bodies.length));
+    if (mode === "full" && !many) { this.drawWholePath(ctx, fi, width); ctx.globalCompositeOperation = "source-over"; return; }
 
     if (mode === "ghost" && this.ghost && !many) {
       const g = this.ghost;
@@ -407,6 +408,27 @@ export class PendulumRenderer {
     ctx.globalCompositeOperation = "source-over";
   }
 
+  /** The whole path so far. Colour runs that are finished never change, so they
+   *  are painted once on a kept layer; only the run in progress is redrawn. */
+  drawWholePath(ctx, fi, width) {
+    const s = this.bodies[0].s, iEnd = Math.floor(fi), step = Math.max(1, Math.ceil(s.n / 3000));
+    const layer = this.expC.getContext("2d"), run = (i) => Math.round((s.t[i] / s.tEnd) * 63);
+    const sig = [this.W, this.H, width, this.lightBg, this.bodies[0].color, ...this.toScreen(0, 0), ...this.toScreen(1, 1), ...[0, 0.5, 1].map((u) => this.pal(u))].join();
+    if (sig !== this.pathSig || iEnd < this.pathIdx) { layer.clearRect(0, 0, this.W, this.H); this.pathSig = sig; this.pathIdx = 0; }
+    const paint = (c, a, b, head) => {
+      c.globalCompositeOperation = ctx.globalCompositeOperation;
+      c.lineCap = "round"; c.lineJoin = "round"; c.lineWidth = width;
+      c.strokeStyle = rgba(this.bodies[0].color || this.pal(run(a) / 63), 0.8);
+      c.beginPath(); c.moveTo(...this.toScreen(s.x2[a], s.y2[a]));
+      for (let i = a + step; i <= b; i += step) c.lineTo(...this.toScreen(s.x2[i], s.y2[i]));
+      if (head) c.lineTo(...this.toScreen(lerpAt(s.x2, fi), lerpAt(s.y2, fi)));
+      c.stroke();
+    };
+    for (let e = this.pathIdx + step; e <= iEnd; e += step) if (run(e) !== run(this.pathIdx)) { paint(layer, this.pathIdx, e, false); this.pathIdx = e; }
+    ctx.drawImage(this.expC, 0, 0);
+    paint(ctx, this.pathIdx, iEnd, true);
+  }
+
   drawExposure(fi) {
     // Long exposure: segments accumulate additively on a persistent layer.
     const ctx = this.expC.getContext("2d");
@@ -433,26 +455,32 @@ export class PendulumRenderer {
   composite(ctx, layer, glow) {
     const g = Math.min(0.25, Math.max(0, glow || 0)) * (this.visual.bloom ?? 1); // faint bloom only
     if (g > 0.01 && !this.lightBg) {
-      const c1 = this.b1.getContext("2d"), c2 = this.b2.getContext("2d");
-      c1.clearRect(0, 0, this.b1.width, this.b1.height);
-      c1.imageSmoothingEnabled = true; c1.imageSmoothingQuality = "high";
-      c1.drawImage(layer, 0, 0, this.b1.width, this.b1.height);
-      c2.clearRect(0, 0, this.b2.width, this.b2.height);
-      c2.imageSmoothingEnabled = true; c2.imageSmoothingQuality = "high";
-      c2.drawImage(this.b1, 0, 0, this.b2.width, this.b2.height);
-      const c3 = this.b3.getContext("2d");
-      c3.clearRect(0, 0, this.b3.width, this.b3.height);
-      c3.imageSmoothingEnabled = true; c3.imageSmoothingQuality = "high";
-      c3.drawImage(this.b2, 0, 0, this.b3.width, this.b3.height);
+      // The halos are summed at reduced size (0.8 tight + 1.0 medium + 0.9 wide)
+      // so only one full-size blend is needed: that blend is what costs time.
+      const { b1, b2, b3 } = this;
+      const shrink = (from, to) => {
+        const c = to.getContext("2d");
+        c.clearRect(0, 0, to.width, to.height);
+        c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "medium";
+        c.drawImage(from, 0, 0, to.width, to.height);
+        return c;
+      };
+      const c1 = shrink(layer, b1), c2 = shrink(b1, b2);
+      shrink(b2, b3);
+      const add = (c, img, to, alpha) => {
+        c.globalCompositeOperation = "lighter"; c.globalAlpha = alpha;
+        c.drawImage(img, 0, 0, to.width, to.height);
+        c.globalCompositeOperation = "source-over"; c.globalAlpha = 1;
+      };
+      add(c2, b3, b2, 0.9);
+      c1.globalCompositeOperation = "destination-out"; c1.globalAlpha = 0.2; // tight halo to 80%
+      c1.fillRect(0, 0, b1.width, b1.height);
+      add(c1, b2, b1, 1);
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
-      ctx.globalAlpha = Math.min(1, 0.9 * g);
-      ctx.drawImage(this.b3, 0, 0, this.W, this.H); // wide halo
-      ctx.globalAlpha = Math.min(1, 1.0 * g);
-      ctx.drawImage(this.b2, 0, 0, this.W, this.H);
-      ctx.globalAlpha = Math.min(1, 0.8 * g);
-      ctx.drawImage(this.b1, 0, 0, this.W, this.H); // tight core glow
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "low";
+      ctx.globalAlpha = Math.min(1, g);
+      ctx.drawImage(b1, 0, 0, this.W, this.H);
       ctx.restore();
     }
     ctx.save();

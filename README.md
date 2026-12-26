@@ -104,16 +104,19 @@ Cancel button.
 
 <table>
 <tr>
-<td><img src="assets/screenshots/playground.png" alt="Playground: white-on-black pendulum with a fading trail, live state readouts, energy charts and event timeline"><br><b>Playground</b>: every parameter, live energy diagnostics, and a time machine (scrub, step, reverse playback of recorded states, event bookmarks, A/B timestamp comparison)</td>
-<td><img src="assets/screenshots/studio.png" alt="Chaos Studio: a long-exposure trajectory in white on black"><br><b>Chaos Studio</b>: four greyscale ramps (white, silver, black, gray), 12 trail modes, optional particles, camera and motion blur, an art generator, and 4K/SVG artwork with its exact config saved to the gallery</td>
+<td><img src="assets/screenshots/playground.png" alt="Playground: a pendulum with a fading amber trail, a note explaining a flip, live readouts, energy charts and event timeline"><br><b>Playground</b>: every parameter, live energy diagnostics, and a time machine (scrub, step, reverse playback, bookmarks, A/B comparison). Grab a mass and throw it; notes computed from the run explain each flip and energy swap</td>
+<td><img src="assets/screenshots/studio.png" alt="Chaos Studio: a long-exposure trajectory"><br><b>Chaos Studio</b>: accent and greyscale ramps, 12 trail modes, optional particles, camera and motion blur, an art generator, and 4K/SVG artwork with its exact config saved to the gallery</td>
 </tr>
 <tr>
 <td><img src="assets/screenshots/butterfly.png" alt="Butterfly Arena: 24 pendulums fanning apart at the divergence time, with log separation plot"><br><b>Butterfly Arena</b>: 2–400 pendulums, a log separation plot with threshold and numerical-error control, and a replay of the divergence moment</td>
-<td><img src="assets/screenshots/fractal-explorer.png" alt="Fractal Explorer: first-flip-time map over initial angles"><br><b>Fractal Explorer</b>: progressive maps that are recomputed on every pan or zoom, with zoom history, bookmarks, click-to-launch, and zoom-movie export</td>
+<td><img src="assets/screenshots/fractal-explorer.png" alt="Fractal Explorer: first-flip-time map over initial angles"><br><b>Fractal Explorer</b>: maps recomputed on every pan or zoom, live on the GPU as a labelled 32-bit preview where WebGL2 allows, with final renders and exports in 64-bit Python. Click a pixel to watch that pendulum</td>
 </tr>
 <tr>
 <td><img src="assets/screenshots/phase-space.png" alt="Phase-space portraits shaded by elapsed time"><br><b>Phase Space</b>: four projections, a rotatable 3D projection, Poincaré sections, spectra, and recurrence plots</td>
-<td><img src="assets/screenshots/physics-lab.png" alt="Physics Lab integrator comparison table and energy-error charts"><br><b>Physics Lab</b>: integrator showdown and RK4 convergence, normal modes, equilibria, energy landscape, a Lyapunov lab with Lorenz validation, sweeps, and the triple pendulum and moving pivot</td>
+<td><img src="assets/screenshots/physics-lab.png" alt="Physics Lab: a bifurcation diagram with an explanation of what it means"><br><b>Physics Lab</b>: 11 guided experiments (set up, run, see, understand), including side-by-side runs, bifurcation diagrams, the full Lyapunov spectrum and a live Poincaré section. Every result exports as PNG, CSV and a config that <code>pendulum-sim lab</code> can rerun</td>
+</tr>
+<tr>
+<td colspan="2"><img src="assets/screenshots/swarm.png" alt="Live Swarm: 3,000 pendulums that started within half a degree, spread into folded threads"><br><b>Live Swarm</b>: up to 20,000 pendulums integrated by the Python engine while you watch, coloured by how far each has drifted from the original</td>
 </tr>
 </table>
 
@@ -123,7 +126,7 @@ The app also includes an **Experiment Notebook** (tags, favourites, duplicate, J
 side-by-side comparison), an **Export Studio** (frame-exact GIF and MP4 through the server encoder,
 WebM, PNG sequences, CSV, reproducible bundles, share links that encode the configuration in the URL),
 **Challenges**, a 14-lesson **Academy**, a ⌘K command palette, keyboard shortcuts (`?`), light and dark
-themes, reduced-motion mode, optional sonification and a 3D presentation view. The 3D view shows the
+themes, five accents, a one-minute guided tour, reduced-motion mode, optional sonification and a 3D presentation view. The 3D view shows the
 same planar motion; it is not a new degree of freedom. Experiments and artworks are stored in
 `~/.pendulum_sim/` (override with `PENDULUM_SIM_HOME`). The server binds to `127.0.0.1` and has no
 authentication, so treat it as a local tool. API requests from other web sites or unknown host names are
@@ -267,7 +270,8 @@ python -m pendulum_sim simulate --preset classic --csv trajectory.csv
 | Angular momentum | dL/dt equals the gravitational torque |
 | Preset descriptions | every machine-checkable claim verified |
 
-Run all of them with `pytest`.
+Run all of them with `pytest`. The dashboard has its own browser suite (every view in both themes and
+three window sizes, saving, sharing, every export): `pip install -e ".[e2e]"`, then `pytest e2e`.
 
 ## Performance
 
@@ -287,6 +291,20 @@ Measured with `python -m pendulum_sim bench`. Full table and environment:
 Measured at a system load average of about 3.5 (other applications were running).
 Rendering throughput is reported separately from integration throughput.
 
+**Dashboard frame rate.** Measured with `python scripts/profile_app.py --headless --scale 2` at 1440×900 in
+Chromium *without a GPU* (SwiftShader, 4 virtual cores), so a real graphics card should do better. "Work" is this
+app's own JavaScript per frame; 60 fps allows 16.7 ms.
+
+| Scene | Frames/s | Median work |
+|---|---|---|
+| Playground, default trail | 60 | 3.8 ms |
+| Playground, whole path, vectors, grid and bloom | 21 | 14.8 ms |
+| Chaos Studio, long exposure | 60 | 2.5 ms |
+| Live Swarm, 3,000 pendulums | 60 | 4.2 ms |
+
+Bloom is off by default; it is the one option that misses 60 fps without a GPU. Run the script without `--headless`
+to measure your own machine.
+
 ## Architecture
 
 ```mermaid
@@ -305,16 +323,19 @@ Details are in [docs/architecture.md](docs/architecture.md).
 ```
 pendulum_sim/
 ├── core/         config, physics, integrators, simulation, nlink, pivot
-├── analysis/     events, lyapunov, poincare, linear, spectral
-├── experiments/  ensemble, maps, sweeps, integrator_lab, presets, challenges, art
+├── analysis/     events, lyapunov, poincare, linear, spectral, story
+├── experiments/  ensemble, swarm, maps, sweeps, bifurcation, compare, integrator_lab,
+│                 presets, challenges, art
 ├── rendering/    palettes, raster, figures
 ├── exports/      media, studio, data
 ├── cli.py        python -m pendulum_sim …
 └── benchmarks.py
 double_pendulum.py   original entry point (same CLI and output)
-scripts/             generate_gallery.py, build_gallery_docs.py, build_web.py
+scripts/             generate_gallery.py, build_gallery_docs.py, build_web.py,
+                     take_screenshots.py, profile_app.py
 web/                 in-browser backend for the web demo (Pyodide worker + fetch shim)
 tests/               pytest suite
+e2e/                 browser tests of the dashboard (Playwright, optional)
 docs/                physics, numerics, architecture, gallery, academy, web demo
 ```
 
@@ -353,7 +374,12 @@ updated sidecar.
 - [x] Audio sonification and the 3D presentation view (dashboard)
 - [x] Web demo on GitHub Pages: the full dashboard running in the browser with Pyodide
 - [ ] Optional Numba kernels for very large maps (benchmark first)
-- [ ] Browser-side automated UI tests (the backend API is covered by `tests/test_app.py`)
+- [x] Dashboard redesign: design tokens, light/dark/system themes, accents, phone layout
+- [x] Guided Physics Lab: bifurcation, Lyapunov spectrum, live Poincaré section, side-by-side runs, exports
+- [x] Throwing, live swarm, GPU fractal preview, run notes, guided tour
+- [x] Browser-side automated UI tests (`e2e/`)
+- [ ] Faster first maps in the web demo (a 240×240 map takes about 15 s there)
+- [ ] Double-single arithmetic in the GPU preview, for deeper live zooms
 - [ ] Spherical double pendulum (needs a new, separately derived model)
 
 ## License
