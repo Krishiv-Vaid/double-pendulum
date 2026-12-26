@@ -10,9 +10,16 @@
   <script>
     // Apply persisted theme/motion before first paint (no flash).
     try {
-      const t = localStorage.getItem("cl.theme");
+      // One-time move of settings saved under the project's old key prefix.
+      for (const k of Object.keys(localStorage)) {
+        if (!k.startsWith("cl.")) continue;
+        const nk = "dps." + k.slice(3);
+        if (localStorage.getItem(nk) === null) localStorage.setItem(nk, localStorage.getItem(k));
+        localStorage.removeItem(k);
+      }
+      const t = localStorage.getItem("dps.theme");
       if (t) document.documentElement.dataset.theme = t;
-      const rm = localStorage.getItem("cl.reducedMotion");
+      const rm = localStorage.getItem("dps.reducedMotion");
       if (rm === "1" || (rm === null && matchMedia("(prefers-reduced-motion: reduce)").matches))
         document.documentElement.classList.add("reduced-motion");
     } catch (e) {}

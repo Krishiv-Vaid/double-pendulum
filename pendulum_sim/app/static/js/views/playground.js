@@ -84,7 +84,7 @@ export function mount(root) {
   const ro = h("div", { class: "readouts" });
   const R = {};
   const rows = [["t", "t"], ["θ₁", "th1"], ["θ₂", "th2"], ["ω₁", "w1"], ["ω₂", "w2"], ["α₁", "a1"], ["α₂", "a2"], ["T", "T"], ["V", "V"], ["E", "E"],
-    ["ΔE", "err"], ["|v₂|", "v2"], ["L₀", "Lz"], ["flips", "rot"]];
+    ["ΔE / |E₀|", "err"], ["ΔE / E_char", "errc"], ["|v₂|", "v2"], ["L₀", "Lz"], ["flips", "rot"]];
   for (const [lab, k] of rows) { const v = h("span"); R[k] = v; ro.append(h("div", { class: "r" }, h("span", {}, lab), v)); }
   const energyBox = h("div");
   const errBox = h("div");
@@ -159,7 +159,7 @@ export function mount(root) {
     stage.r.setGhost(state.ghost);
     const cE = [token("cyan"), token("pink"), token("text")];
     chE.set([{ x: s.t, y: s.T, color: cE[0], label: "T" }, { x: s.t, y: s.V, color: cE[1], label: "V" }, { x: s.t, y: s.E, color: cE[2], label: "E", width: 1.8 }]);
-    chErr.set([{ x: s.t, y: s.err, color: token("green"), label: s.errKind }], { symmetric: true });
+    chErr.set([{ x: s.t, y: s.errChar, color: token("green"), label: s.errCharKind }], { symmetric: true });
     renderEvents();
     tl.draw();
     state.bookmarks = state.bookmarks.filter((b) => b.t <= s.tEnd);
@@ -169,7 +169,7 @@ export function mount(root) {
     P.nfev.textContent = s.summary.nfev;
     P.req.textContent = `${Math.round(s.requestMs)} ms`;
     P.traj.textContent = "1";
-    stage.badge.textContent = `${s.config.numerics.method.toUpperCase()} · max |ΔE| ${fmtSig(s.summary.max_abs_rel_energy_error, 2)} · flips ${s.rotations[0]}/${s.rotations[1]}`;
+    stage.badge.textContent = `${s.config.numerics.method.toUpperCase()} · max |ΔE|/E_char ${fmtSig(s.summary.max_abs_energy_error_char, 2)} · flips ${s.rotations[0]}/${s.rotations[1]}`;
   }
 
   let hudTick = 0;
@@ -185,7 +185,7 @@ export function mount(root) {
     R.w1.textContent = `${fmt(L(s.w1), 3)} rad/s`; R.w2.textContent = `${fmt(L(s.w2), 3)} rad/s`;
     R.a1.textContent = `${fmt(L(s.a1), 2)} rad/s²`; R.a2.textContent = `${fmt(L(s.a2), 2)} rad/s²`;
     R.T.textContent = `${fmt(L(s.T), 4)} J`; R.V.textContent = `${fmt(L(s.V), 4)} J`; R.E.textContent = `${fmt(L(s.E), 6)} J`;
-    R.err.textContent = fmtSig(L(s.err), 3); R.v2.textContent = `${fmt(L(s.speed2), 3)} m/s`;
+    R.err.textContent = s.errKind === "(E-E0)/|E0|" ? fmtSig(L(s.err), 3) : "n/a"; R.errc.textContent = fmtSig(L(s.errChar), 3); R.v2.textContent = `${fmt(L(s.speed2), 3)} m/s`;
     R.Lz.textContent = `${fmt(L(s.Lz), 3)}`;
     const wi = (a) => Math.floor((a + Math.PI) / (2 * Math.PI));
     R.rot.textContent = `${Math.abs(wi(L(s.th1)) - wi(s.th1[0]))} / ${Math.abs(wi(L(s.th2)) - wi(s.th2[0]))} (net)`;
@@ -195,7 +195,7 @@ export function mount(root) {
     if (state.visual.hud) {
       stage.hud.innerHTML = `<span class="k">t</span> <b>${fmt(t, 2)} s</b> <span class="k">×${clock.speed}${clock.reverse ? " ◀" : ""}</span><br>` +
         `<span class="k">θ₁</span> ${deg(L(s.th1))} <span class="k">θ₂</span> ${deg(L(s.th2))}<br>` +
-        `<span class="k">E</span> ${fmt(L(s.E), 4)} J <span class="k">ΔE</span> ${fmtSig(L(s.err), 2)}<br>` +
+        `<span class="k">E</span> ${fmt(L(s.E), 4)} J <span class="k">ΔE/E_char</span> ${fmtSig(L(s.errChar), 2)}<br>` +
         `<span class="k">${s.config.name}</span>`;
     }
     P.fps.textContent = fmt(perf.fps, 0);

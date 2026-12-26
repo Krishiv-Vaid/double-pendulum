@@ -45,7 +45,7 @@ python -m pendulum_sim map --res 300 -o flip-map.png
 | **Experiments** | Butterfly ensembles of 2–2000 pendulums with a numerical-error control, parallel cached chaos maps, 1D/2D parameter sweeps, integrator lab, 25 verified presets, 8 challenges with feedback, art search |
 | **Visuals** | Strictly monochrome: white on black (default) or black on white. Supersampled renderer with 12 trail modes, optional particles, 5 camera modes, motion blur and greyscale ramps; series are distinguished by tone and dash, never by hue |
 | **Export** | GIF, MP4, WebM, PNG sequences, 4K, transparent PNG, SVG, publication figures, CSV with units, reproducible zip bundles |
-| **Engineering** | 150 tests, including an independent Euler–Lagrange check and the dashboard API; CI; benchmark suite; full documentation |
+| **Engineering** | 212 tests, including an independent Euler–Lagrange check and the dashboard API; CI; benchmark suite; full documentation |
 
 ## Gallery
 
@@ -126,7 +126,8 @@ WebM, PNG sequences, CSV, reproducible bundles, share links that encode the conf
 themes, reduced-motion mode, optional sonification and a 3D presentation view. The 3D view shows the
 same planar motion; it is not a new degree of freedom. Experiments and artworks are stored in
 `~/.pendulum_sim/` (override with `PENDULUM_SIM_HOME`). The server binds to `127.0.0.1` and has no
-authentication, so treat it as a local tool.
+authentication, so treat it as a local tool. API requests from other web sites or unknown host names are
+refused; if you reach the dashboard through a proxy or another name, add `--allow-host NAME`.
 
 ## Physics
 
@@ -221,6 +222,7 @@ python -m pendulum_sim lyapunov --theta1 150 --theta2 150 --t-max 60 --scan --cs
 python -m pendulum_sim poincare --energy -15 --n 10 -o section.png
 python -m pendulum_sim map --observable sensitivity --res 400 -o sensitivity.png
 python -m pendulum_sim map --t1 -120 -100 --t2 50 70 --res 300 -o zoom.png
+python -m pendulum_sim map --damping 0.1 --drive-amplitude 20 --drive-frequency 3 -o driven.png
 python -m pendulum_sim integrators --preset integrator_challenge
 python -m pendulum_sim modes --L1 1.2 --L2 0.6
 python -m pendulum_sim challenge                                 # list challenges

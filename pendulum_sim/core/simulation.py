@@ -57,6 +57,30 @@ class Result:
             return e["balance_error"] / self.energy_scale
         return (e["E"] - e["E"][0]) / self.energy_reference
 
+    @cached_property
+    def energy_error_char(self) -> np.ndarray:
+        """Energy error relative to the characteristic energy, always.
+
+        E0 depends on where the potential is zero, so it can sit near zero for a
+        perfectly ordinary start (the default has E0 = 0.005 E_char) and inflate
+        :attr:`relative_energy_error`. E_char is the natural size of the energies
+        involved, so this value compares fairly across starts. Forced runs use the
+        energy-balance residual."""
+        e = self.energy
+        residual = e["balance_error"] if self.p.has_forcing else e["E"] - e["E"][0]
+        return residual / self.energy_scale
+
+    @property
+    def energy_error_kind(self) -> str:
+        """What :attr:`relative_energy_error` divides, in words."""
+        if self.p.has_forcing:
+            return "balance residual / E_char"
+        return "(E-E0)/|E0|" if self.energy_reference != self.energy_scale else "(E-E0)/E_char (E0≈0)"
+
+    @property
+    def energy_error_char_kind(self) -> str:
+        return "balance residual / E_char" if self.p.has_forcing else "(E-E0)/E_char"
+
     @property
     def energy_reference(self) -> float:
         """Denominator of the relative energy error (J): |E0|, or the characteristic
@@ -80,6 +104,7 @@ class Result:
 
     def summary(self) -> dict:
         err = self.relative_energy_error
+        err_char = self.energy_error_char
         return {
             "samples": int(len(self.t)),
             "t_end": float(self.t[-1]),
@@ -89,6 +114,11 @@ class Result:
             "E0": float(self.energy["E"][0]),
             "max_abs_rel_energy_error": float(np.max(np.abs(err))),
             "final_rel_energy_error": float(err[-1]),
+            "energy_error_kind": self.energy_error_kind,
+            "E_char": float(self.energy_scale),
+            "max_abs_energy_error_char": float(np.max(np.abs(err_char))),
+            "final_energy_error_char": float(err_char[-1]),
+            "energy_error_char_kind": self.energy_error_char_kind,
             "success": self.success,
             "message": self.message,
         }

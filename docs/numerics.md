@@ -37,7 +37,12 @@ render time and is always labelled.
 
 ## Accuracy diagnostics
 
-* **Conservative runs:** relative energy error $(E - E_0)/|E_0|$. A small
+* **Conservative runs:** two values are reported side by side. $(E - E_0)/|E_0|$
+  is the usual relative error, but $E_0$ depends on where the potential is zero:
+  the default start has $E_0 = 0.149$ J, near zero, which inflates it about 200×.
+  $(E - E_0)/E_\text{char}$ divides by the characteristic energy
+  $E_\text{char} = (m_1+m_2)gL_1 + m_2 gL_2$ instead, so it compares fairly
+  between starts. A small
   energy error is **necessary but not sufficient**. Phase errors along the
   trajectory do not show up in the energy.
 * **Forced runs:** the residual of $E(t) - E_0 = W_\text{drive} - W_\text{damp}$,
@@ -88,13 +93,17 @@ The largest finite-time exponent follows Benettin et al. (1980):
 ## Initial-condition maps
 
 Every pixel is integrated with vectorized RK4: dt = 0.005 s by default and up
-to `t_max`. Pixels whose energy is below the minimum potential energy of any
-flipped configuration are marked "no flip" without integrating. That shortcut
-is exact, because of energy conservation.
+to `t_max`. Maps accept damping and driving. Without a drive, pixels whose energy
+is below the minimum potential energy of any flipped configuration are marked "no
+flip" without integrating. That shortcut is exact, because energy is conserved or,
+with damping, only falls. A drive can add energy, so driven maps integrate every
+pixel.
 
 Work is split into chunks of about 20,000 pixels to amortize NumPy overhead.
 Maps of 120,000 pixels or more use a process pool. Results are cached by a hash
-of the full specification. Fine-scale structure is limited by the step and the
+of the full specification and a solver version (`maps.SOLVER_VERSION`), which must
+be increased whenever a code change can alter map values. Cache files are written
+to a temporary name and renamed, so an interrupted run never leaves a partial map. Fine-scale structure is limited by the step and the
 horizon. Intricate boundaries indicate sensitivity; they are not a proof that a
 set is fractal.
 

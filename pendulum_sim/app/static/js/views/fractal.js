@@ -18,7 +18,7 @@ const OBS = {
   energy: { label: "Initial energy", unit: "J", nan: "—", cmap: "auto", log: false, def: "Exact total energy of the initial condition (no integration)." },
 };
 
-let BOOKMARKS_KEY = "cl.fractalBookmarks";
+let BOOKMARKS_KEY = "dps.fractalBookmarks";
 
 export function mount(root) {
   const S = {

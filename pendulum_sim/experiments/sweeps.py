@@ -116,5 +116,6 @@ def tolerance_sweep(cfg: SimConfig, method: str = "dop853", tolerances=(1e-4, 1e
         r = simulate(cfg.with_(**{"numerics.method": method, "numerics.rtol": tol, "numerics.atol": tol}))
         s = r.summary()
         rows.append({"tolerance": tol, "runtime_s": s["runtime_s"], "nfev": s["nfev"],
-                     "max_abs_rel_energy_error": s["max_abs_rel_energy_error"]})
+                     "max_abs_rel_energy_error": s["max_abs_rel_energy_error"],
+                     "max_abs_energy_error_char": s["max_abs_energy_error_char"]})
     return rows

@@ -49,6 +49,7 @@ def compare(cfg: SimConfig, settings=DEFAULT_SETTINGS, keep_trajectories: bool =
             "runtime_s": r.runtime,
             "nfev": r.nfev,
             "max_abs_rel_energy_error": float(np.max(np.abs(r.relative_energy_error))),
+            "max_abs_energy_error_char": float(np.max(np.abs(r.energy_error_char))),
             "final_state_difference": float(dist[-1]),
             "max_state_difference": float(np.max(dist)),
             "success": r.success,

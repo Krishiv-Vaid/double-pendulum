@@ -20,9 +20,9 @@ export async function runSimulation(cfg = state.config, { keepTime = false } = {
     state.sim = s;
     if (!keepTime || clock.t > s.tEnd) clock.set(0);
     try { // recent-experiments history (configs only)
-      const hist = JSON.parse(localStorage.getItem("cl.history") || "[]").filter((x) => x.digest !== s.digest);
+      const hist = JSON.parse(localStorage.getItem("dps.history") || "[]").filter((x) => x.digest !== s.digest);
       hist.unshift({ digest: s.digest, config: s.config, at: Date.now() });
-      localStorage.setItem("cl.history", JSON.stringify(hist.slice(0, 20)));
+      localStorage.setItem("dps.history", JSON.stringify(hist.slice(0, 20)));
     } catch {}
     bus.emit("sim", s);
     return s;

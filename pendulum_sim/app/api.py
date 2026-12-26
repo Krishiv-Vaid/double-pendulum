@@ -148,21 +148,10 @@ def list_presets(_body=None) -> dict:
 
 
 def energy_diagnostic(res) -> tuple[np.ndarray, str]:
-    """Dimensionless energy-error diagnostic that stays meaningful when E0 ≈ 0.
-
-    * forced runs: energy-balance residual / E_char
-    * |E0| >= 1e-3 E_char: (E - E0)/|E0|
-    * otherwise (e.g. both rods horizontal at rest, E0 = 0): (E - E0)/E_char
-    with E_char = (m1+m2) g L1 + m2 g L2.
-    """
-    p = res.config.physical
-    E = res.energy["E"]
-    scale = res.energy_scale
-    if p.has_forcing:
-        return np.asarray(res.relative_energy_error), "balance residual / E_char"
-    if abs(E[0]) >= 1e-3 * scale:
-        return (E - E[0]) / abs(E[0]), "(E-E0)/|E0|"
-    return (E - E[0]) / scale, "(E-E0)/E_char (E0≈0)"
+    """Energy error relative to E0 and its label. Falls back to E_char when E0 ≈ 0
+    (e.g. both rods horizontal at rest) and to the balance residual for forced runs.
+    ``res.energy_error_char`` is the companion that always divides by E_char."""
+    return np.asarray(res.relative_energy_error), res.energy_error_kind
 
 
 def simulate(body: dict) -> dict:
@@ -196,6 +185,8 @@ def simulate(body: dict) -> dict:
         "E": arr(e["E"], 10),
         "energy_error": arr(err, 4),
         "energy_error_kind": err_kind,
+        "energy_error_char": arr(res.energy_error_char, 4),
+        "energy_error_char_kind": res.energy_error_char_kind,
         "speed2": arr(np.hypot(vx2, vy2), 6),
         "angular_momentum": arr(physics.angular_momentum(y, p), 6),
         "events": ev.detect_events(res),
@@ -246,6 +237,7 @@ def export_csv(body: dict) -> tuple[str, str]:
         ("V", "J", "potential energy (zero at pivot height)", V),
         ("E", "J", "total energy T+V", T + V),
         ("dE_rel", "1", "(E-E0)/|E0|", (T + V - E0) / abs(E0) if E0 else T + V - E0),
+        ("dE_char", "1", "(E-E0)/E_char with E_char = (m1+m2) g L1 + m2 g L2", (T + V - E0) / res.energy_scale),
     ]
     lines = [
         f"# Double Pendulum Simulator {pendulum_sim.__version__} — simulation export",
@@ -483,8 +475,6 @@ def map_spec(body: dict) -> maps.MapSpec:
         omega2=_num(body, "omega2", 0.0),
         physical=replace(cfg.physical),
     )
-    if spec.physical.has_forcing:
-        raise ApiError("chaos maps use the unforced model; remove damping/driving")
     try:
         spec.validate()
     except ValueError as e:

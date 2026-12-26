@@ -15,7 +15,11 @@ POST /api/encode/start, /api/encode/<id>/frame, /api/encode/<id>/finish ; GET /a
                               frame-streaming GIF/MP4 encoder for the Export Studio
 
 The server binds to 127.0.0.1 by default and has no authentication: it is a
-local tool, not a public web service.
+local tool, not a public web service. Because any web page can send requests to
+localhost, every API request is checked first: the ``Host`` header must name this
+server (blocks DNS rebinding), an ``Origin`` header must match it (blocks other
+sites), and JSON routes require ``Content-Type: application/json`` (which another
+site cannot send without a CORS preflight that this server never grants).
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ import argparse
 import io
 import json
 import mimetypes
+import socket
 import tempfile
 import threading
 import time
@@ -34,6 +39,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from pendulum_sim import __version__
 from pendulum_sim.app import api, store
 from pendulum_sim.app.jobs import JobLimitError, JobManager
 
@@ -160,8 +166,38 @@ ENCODERS: dict[str, Encoder] = {}
 # --------------------------------------------------------------------------
 
 
+class RequestRejected(Exception):
+    """A request refused before it reaches a route (HTTP 403 or 415)."""
+
+    def __init__(self, status: int, msg: str):
+        super().__init__(msg)
+        self.status = status
+
+
+def _hostname(netloc: str) -> str | None:
+    """Lower-case host name of a ``Host`` header or URL authority, without the port."""
+    try:
+        name = urlparse(f"//{netloc}").hostname
+    except ValueError:
+        return None
+    return name.rstrip(".").lower() if name else None
+
+
+def trusted_hostnames(bind_host: str, extra=()) -> frozenset[str]:
+    """Names this server answers to: loopback, the bind address, this machine's own
+    name and any ``--allow-host`` values. The address a client actually connected to
+    is accepted as well (see ``Handler._guard``), so ``--host 0.0.0.0`` works by IP."""
+    names = {"localhost", "127.0.0.1", "::1"}
+    if bind_host not in ("", "0.0.0.0", "::"):
+        names.add(bind_host.lower())
+    if bind_host not in ("127.0.0.1", "localhost", "::1") and (me := socket.gethostname().lower()):
+        names |= {me, f"{me.split('.')[0]}.local"}
+    names |= {n for n in (_hostname(e) for e in extra) if n}
+    return frozenset(names)
+
+
 class Handler(BaseHTTPRequestHandler):
-    server_version = "ChaosLab/1"
+    server_version = f"DoublePendulumSimulator/{__version__}"
     quiet = False
 
     def log_message(self, fmt, *args):
@@ -205,9 +241,46 @@ class Handler(BaseHTTPRequestHandler):
             raise api.ApiError("body must be a JSON object")
         return d
 
+    def _guard(self):
+        """Refuse API requests that did not come from this dashboard or a local tool."""
+        parts = [p for p in urlparse(self.path).path.split("/") if p]
+        if not parts or parts[0] != "api":
+            return  # static files are public
+        hosts = self.headers.get_all("Host") or []
+        name = _hostname(hosts[0]) if len(hosts) == 1 else None
+        local_ip = self.connection.getsockname()[0].removeprefix("::ffff:")
+        if name is None or not (name in self.server.trusted_hosts or name == local_ip):
+            raise RequestRejected(403, "unknown Host header; start the server with --allow-host NAME to allow it")
+        origin = self.headers.get("Origin")
+        if origin is not None:
+            o = urlparse(origin)
+            if o.scheme not in ("http", "https") or o.netloc.lower() != hosts[0].strip().lower():
+                raise RequestRejected(403, "cross-origin requests are not allowed")
+        elif self.headers.get("Sec-Fetch-Site", "none") not in ("same-origin", "none"):
+            raise RequestRejected(403, "cross-site requests are not allowed")
+        is_frame = len(parts) == 4 and parts[1] == "encode" and parts[3] == "frame"
+        if self.command in ("POST", "PUT") and not is_frame:
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if ctype != "application/json":
+                raise RequestRejected(415, "Content-Type must be application/json")
+
+    def _reject(self, e: RequestRejected):
+        # Read a small body first: closing with unread data can reset the connection
+        # before the client sees the answer.
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if 0 < n <= 1 << 20:
+            self.rfile.read(n)
+        self._error(e.status, str(e))
+
     def _dispatch(self, fn):
         try:
+            self._guard()
             fn()
+        except RequestRejected as e:
+            self._reject(e)
         except (BrokenPipeError, ConnectionResetError):
             return  # client went away (tab closed / navigation); nothing to report
         except api.ApiError as e:
@@ -367,9 +440,11 @@ def _gc_encoders(max_age: float = 3600.0):
         ENCODERS.pop(k).abort()
 
 
-def make_server(host: str = "127.0.0.1", port: int = 8765, quiet: bool = False) -> ThreadingHTTPServer:
+def make_server(host: str = "127.0.0.1", port: int = 8765, quiet: bool = False,
+                allow_hosts=()) -> ThreadingHTTPServer:
     Handler.quiet = quiet
     httpd = ThreadingHTTPServer((host, port), Handler)
+    httpd.trusted_hosts = trusted_hostnames(host, allow_hosts)
     httpd.daemon_threads = True
     return httpd
 
@@ -379,10 +454,12 @@ def main(argv: list[str] | None = None) -> None:
                                  description="Launch the Double Pendulum Simulator dashboard.")
     ap.add_argument("--host", default="127.0.0.1", help="bind address (default 127.0.0.1, local only)")
     ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--allow-host", action="append", default=[], metavar="NAME",
+                    help="extra host name the API may be reached by, e.g. behind a proxy (repeatable)")
     ap.add_argument("--no-browser", action="store_true", help="do not open a browser tab")
     ap.add_argument("--quiet", action="store_true", help="suppress request logs")
     args = ap.parse_args(argv)
-    httpd = make_server(args.host, args.port, args.quiet)
+    httpd = make_server(args.host, args.port, args.quiet, args.allow_host)
     url = f"http://{'localhost' if args.host in ('127.0.0.1', '0.0.0.0') else args.host}:{httpd.server_port}/"
     print(f"Double Pendulum Simulator running at {url}  (Ctrl+C to stop)")
     if args.host not in ("127.0.0.1", "localhost"):

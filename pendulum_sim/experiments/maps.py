@@ -6,8 +6,10 @@ a block of pixels. Observables:
 
 * ``first_flip``  time (s) until either arm first passes over the top
   (unwrapped angle crosses +-pi). NaN if no flip occurs before ``t_max``.
-  Pixels whose total energy is below the minimum potential energy of any
-  flipped configuration cannot flip and are set to NaN without integrating.
+  Without a drive, pixels whose total energy is below the minimum potential
+  energy of any flipped configuration cannot flip (energy is conserved, or only
+  falls when damped) and are set to NaN without integrating. A drive can add
+  energy, so driven maps always integrate every pixel.
 * ``rotations``   total number of over-the-top crossings of both arms in t_max.
 * ``max_omega``   maximum of max(|omega1|, |omega2|) over [0, t_max] (rad/s).
 * ``sensitivity`` finite-time growth rate (1/s): ln(d(T)/d0)/T between the
@@ -25,6 +27,7 @@ import hashlib
 import json
 import os
 import sys
+import tempfile
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -43,6 +46,11 @@ MAX_PIXELS = 1_000_000
 # see benchmarks/results.md).
 PIXELS_PER_CHUNK = 20_000
 PARALLEL_MIN_PIXELS = 120_000
+# Part of every cache key. Increase it whenever a change to the equations of motion,
+# the integrator or an observable can change map values, so stale files are never reused.
+#   1: implicit version of files written before this constant existed
+#   2: first_flip integrates every pixel when a drive is present
+SOLVER_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -87,7 +95,9 @@ class MapSpec:
         return cls(**d)
 
     def digest(self):
-        return hashlib.sha256(json.dumps(self.to_dict(), sort_keys=True).encode()).hexdigest()[:20]
+        """Cache key: hash of the full specification and the solver version."""
+        key = {"solver_version": SOLVER_VERSION, "spec": self.to_dict()}
+        return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:20]
 
     def axes(self):
         """Pixel-centre angles in degrees: (theta1 values along x, theta2 values along y)."""
@@ -100,7 +110,8 @@ class MapSpec:
 
 def min_flip_energy(p: Physical) -> float:
     """Lowest potential energy of any configuration with one arm vertical-up.
-    Below this total energy neither arm can ever pass over the top."""
+    Below this total energy neither arm can ever pass over the top, as long as
+    nothing adds energy (no drive; damping only removes it)."""
     up1 = (p.m1 + p.m2) * p.g * p.L1 - p.m2 * p.g * p.L2  # theta1 = pi, theta2 = 0
     up2 = -(p.m1 + p.m2) * p.g * p.L1 + p.m2 * p.g * p.L2  # theta1 = 0, theta2 = pi
     return min(up1, up2)
@@ -121,7 +132,8 @@ def compute_rows(spec: MapSpec, row_start: int, row_end: int) -> np.ndarray:
     dt = spec.dt
     if spec.observable == "first_flip":
         result = np.full(len(y), np.nan)
-        active = np.nonzero(E >= min_flip_energy(p))[0]
+        can_flip = np.ones(len(y), dtype=bool) if p.drive_amplitude != 0 else E >= min_flip_energy(p)
+        active = np.nonzero(can_flip)[0]
         ya = y[active]
         for i in range(1, n + 1):
             if len(active) == 0:
@@ -165,6 +177,29 @@ def compute_rows(spec: MapSpec, row_start: int, row_end: int) -> np.ndarray:
     raise ValueError(spec.observable)
 
 
+def _load_cached(path: Path, spec: MapSpec) -> np.ndarray | None:
+    """Cached map, or None if it is missing or unreadable (then it is recomputed)."""
+    try:
+        data = np.load(path, allow_pickle=False)
+    except (OSError, ValueError, EOFError):
+        return None
+    return data if data.shape == (spec.ny, spec.nx) else None
+
+
+def _save_cached(path: Path, data: np.ndarray) -> None:
+    """Write to a temporary file in the same directory, then rename it into place,
+    so a crash or a concurrent reader never sees a half-written map."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            np.save(fh, data)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
 def _job(args):
     spec_d, a, b = args
     return a, b, compute_rows(MapSpec.from_dict(spec_d), a, b)
@@ -179,11 +214,12 @@ def compute_map(spec: MapSpec, workers: int | None = None, rows_per_chunk: int |
     """
     spec.validate()
     path = CACHE_DIR / f"{spec.digest()}.npy"
-    if use_cache and path.exists():
-        data = np.load(path)
-        if progress:
-            progress(1.0, data)
-        return data
+    if use_cache:
+        data = _load_cached(path, spec)
+        if data is not None:
+            if progress:
+                progress(1.0, data)
+            return data
     if rows_per_chunk is None:
         rows_per_chunk = max(1, PIXELS_PER_CHUNK // spec.nx)
     chunks = [(a, min(a + rows_per_chunk, spec.ny)) for a in range(0, spec.ny, rows_per_chunk)]
@@ -219,6 +255,5 @@ def compute_map(spec: MapSpec, workers: int | None = None, rows_per_chunk: int |
                 for fu in futs:
                     fu.cancel()
     if use_cache:
-        CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        np.save(path, out)
+        _save_cached(path, out)
     return out

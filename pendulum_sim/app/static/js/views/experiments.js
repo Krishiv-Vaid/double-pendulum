@@ -71,7 +71,7 @@ export function mount(root) {
   function renderHistory() {
     history.innerHTML = "";
     let hist = [];
-    try { hist = JSON.parse(localStorage.getItem("cl.history") || "[]"); } catch {}
+    try { hist = JSON.parse(localStorage.getItem("dps.history") || "[]"); } catch {}
     if (!hist.length) history.append(h("div", { class: "faint" }, "Runs you simulate appear here."));
     for (const r of hist) history.append(h("li", {}, h("button", { type: "button", onclick: () => { setConfig(r.config); location.hash = "#/playground"; } },
       h("span", { class: "mono faint" }, new Date(r.at).toLocaleTimeString()), r.config.name, h("span", { class: "faint mono" }, r.digest.slice(0, 6)))));

@@ -72,10 +72,10 @@ function integrators(root) {
     const pal = [0, 1, 2, 3, 4, 5].map((i) => seriesStyle(i).color); // grey levels; dashes come from the chart
     table.innerHTML = "";
     table.append(panel("Results", h("table", { class: "data" },
-      h("tr", {}, ...["Integrator", "runtime", "fn evals", "max |ΔE/E₀|", "final Δ vs ref", "max Δ vs ref"].map((x) => h("th", {}, x))),
+      h("tr", {}, ...["Integrator", "runtime", "fn evals", "max |ΔE/E₀|", "max |ΔE/E_char|", "final Δ vs ref", "max Δ vs ref"].map((x) => h("th", {}, x))),
       ...r.rows.map((x, i) => h("tr", {}, h("td", {}, h("span", { class: "dot", style: { background: pal[i % 6], display: "inline-block", marginRight: "6px" } }), x.label),
         h("td", { class: "num" }, `${fmt(x.runtime_s, 3)} s`), h("td", { class: "num" }, x.nfev),
-        h("td", { class: "num" }, fmtSig(x.max_abs_rel_energy_error, 2)), h("td", { class: "num" }, fmtSig(x.final_state_difference, 2)), h("td", { class: "num" }, fmtSig(x.max_state_difference, 2))))),
+        h("td", { class: "num" }, fmtSig(x.max_abs_rel_energy_error, 2)), h("td", { class: "num" }, fmtSig(x.max_abs_energy_error_char, 2)), h("td", { class: "num" }, fmtSig(x.final_state_difference, 2)), h("td", { class: "num" }, fmtSig(x.max_state_difference, 2))))),
       h("div", { class: "faint", style: { fontSize: "11.5px", marginTop: "6px" } }, `Reference: ${r.reference_nfev} function evaluations. Distances use the wrapped dimensionless norm.`)));
     const labels = Object.keys(r.trajectories);
     chE.set(labels.map((l, i) => ({ x: F(r.trajectories[l].t), y: F(r.trajectories[l].log10_energy_error), color: pal[i % 6], label: l, width: 1.2 })));
@@ -91,8 +91,8 @@ function integrators(root) {
     try {
       const r = await runJob("tolerance", { config: state.config, t_max: tmax.get() }).promise;
       tolBox.innerHTML = "";
-      tolBox.append(h("table", { class: "data" }, h("tr", {}, h("th", {}, "tol"), h("th", {}, "runtime"), h("th", {}, "nfev"), h("th", {}, "max |ΔE|")),
-        ...r.rows.map((x) => h("tr", {}, h("td", { class: "num" }, fmtSig(x.tolerance, 1)), h("td", { class: "num" }, `${fmt(x.runtime_s, 3)} s`), h("td", { class: "num" }, x.nfev), h("td", { class: "num" }, fmtSig(x.max_abs_rel_energy_error, 2))))));
+      tolBox.append(h("table", { class: "data" }, h("tr", {}, h("th", {}, "tol"), h("th", {}, "runtime"), h("th", {}, "nfev"), h("th", {}, "max |ΔE/E₀|"), h("th", {}, "max |ΔE/E_char|")),
+        ...r.rows.map((x) => h("tr", {}, h("td", { class: "num" }, fmtSig(x.tolerance, 1)), h("td", { class: "num" }, `${fmt(x.runtime_s, 3)} s`), h("td", { class: "num" }, x.nfev), h("td", { class: "num" }, fmtSig(x.max_abs_rel_energy_error, 2)), h("td", { class: "num" }, fmtSig(x.max_abs_energy_error_char, 2))))));
     } catch (e) { tolBox.textContent = e.message; }
   }
   return () => [chE, chD, chC].forEach((c) => c.destroy());

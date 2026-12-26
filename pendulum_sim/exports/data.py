@@ -36,6 +36,8 @@ COLUMNS = [
     ("V", "J", "potential energy (zero at pivot height)"),
     ("E", "J", "total energy"),
     ("rel_energy_error", "1", "(E-E0)/|E0|, or energy-balance residual / characteristic energy if forced"),
+    ("energy_error_char", "1", "(E-E0)/E_char, or energy-balance residual / E_char if forced; "
+                               "E_char = (m1+m2) g L1 + m2 g L2"),
 ]
 
 
@@ -76,7 +78,8 @@ def table(result, every: int = 1) -> tuple[list[str], np.ndarray]:
     T = physics.kinetic_energy(y, result.p)
     V = physics.potential_energy(y, result.p)
     err = result.relative_energy_error[::every]
-    data = np.column_stack([t, y, acc[0], acc[1], x1, y1, x2, y2, T, V, T + V, err])
+    err_char = result.energy_error_char[::every]
+    data = np.column_stack([t, y, acc[0], acc[1], x1, y1, x2, y2, T, V, T + V, err, err_char])
     return [c[0] for c in COLUMNS], data
 
 

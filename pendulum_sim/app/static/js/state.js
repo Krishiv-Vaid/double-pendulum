@@ -77,8 +77,8 @@ export const bus = new Emitter();
 
 export const state = {
   config: clone(DEFAULT_CONFIG),
-  visual: monochrome(load("cl.visual", DEFAULT_VISUAL)),
-  prefs: load("cl.prefs", DEFAULT_PREFS),
+  visual: monochrome(load("dps.visual", DEFAULT_VISUAL)),
+  prefs: load("dps.prefs", DEFAULT_PREFS),
   sim: null, // last simulation result (typed arrays)
   ghost: null, // previous simulation for ghost trails
   presets: [],
@@ -108,13 +108,13 @@ export function mergeConfig(cfg) {
 
 export function setVisual(patch) {
   Object.assign(state.visual, monochrome({ ...state.visual, ...patch }));
-  save("cl.visual", state.visual);
+  save("dps.visual", state.visual);
   bus.emit("visual", state.visual, patch);
 }
 
 export function setPrefs(patch) {
   Object.assign(state.prefs, patch);
-  save("cl.prefs", state.prefs);
+  save("dps.prefs", state.prefs);
   bus.emit("prefs", state.prefs);
 }
 
@@ -128,7 +128,7 @@ export function ingestSim(r) {
     a1: F(r.alpha1), a2: F(r.alpha2), T: F(r.T), V: F(r.V), E: F(r.E), err: F(r.energy_error),
     speed2: F(r.speed2), Lz: F(r.angular_momentum),
     events: r.events, summary: r.summary, rotations: r.rotations, work: r.work,
-    errKind: r.energy_error_kind, stepsPerSecond: r.steps_per_second,
+    errKind: r.energy_error_kind, errChar: F(r.energy_error_char), errCharKind: r.energy_error_char_kind, stepsPerSecond: r.steps_per_second,
   };
   s.n = s.t.length;
   s.dt = s.n > 1 ? s.t[1] - s.t[0] : 1;
@@ -179,7 +179,7 @@ export function encodeShare(cfg, visual) {
   const payload = { v: 1, c: cfg, s: visual ? pickVisual(visual) : undefined };
   const json = JSON.stringify(payload);
   const b64 = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  return `${location.origin}/#share=${b64}`;
+  return `${location.origin}${location.pathname}#share=${b64}`;
 }
 
 export function decodeShare(hash) {

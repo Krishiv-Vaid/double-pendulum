@@ -82,14 +82,14 @@ function buildNav() {
 function toggleTheme() {
   const r = document.documentElement;
   r.dataset.theme = r.dataset.theme === "light" ? "dark" : "light";
-  try { localStorage.setItem("cl.theme", r.dataset.theme); } catch {}
+  try { localStorage.setItem("dps.theme", r.dataset.theme); } catch {}
   bus.emit("theme", r.dataset.theme);
   if (state.sim) bus.emit("sim", state.sim); // recolour charts
 }
 
 function toggleMotion() {
   const on = document.documentElement.classList.toggle("reduced-motion");
-  try { localStorage.setItem("cl.reducedMotion", on ? "1" : "0"); } catch {}
+  try { localStorage.setItem("dps.reducedMotion", on ? "1" : "0"); } catch {}
   bus.emit("motion", on);
   updateMotionLabel();
   toast(on ? "Reduced motion on: particles, motion blur and flashes disabled" : "Reduced motion off");

@@ -24,7 +24,9 @@ def _cfg_from_args(a):
     for key, path in (("theta1", "initial.theta1_deg"), ("theta2", "initial.theta2_deg"), ("omega1", "initial.omega1"),
                       ("omega2", "initial.omega2"), ("m1", "physical.m1"), ("m2", "physical.m2"),
                       ("L1", "physical.L1"), ("L2", "physical.L2"), ("g", "physical.g"),
-                      ("damping", "physical.damping1"), ("t_max", "numerics.t_max"), ("dt", "numerics.dt"),
+                      ("damping", "physical.damping1"), ("drive_amplitude", "physical.drive_amplitude"),
+                      ("drive_frequency", "physical.drive_frequency"), ("drive_phase", "physical.drive_phase"),
+                      ("t_max", "numerics.t_max"), ("dt", "numerics.dt"),
                       ("method", "numerics.method"), ("rtol", "numerics.rtol")):
         v = getattr(a, key, None)
         if v is not None:
@@ -34,6 +36,13 @@ def _cfg_from_args(a):
             if key == "rtol":
                 changes["numerics.atol"] = v
     return cfg.with_(**changes).validate() if changes else cfg.validate()
+
+
+def _add_forcing_args(g):
+    g.add_argument("--damping", type=float, help="viscous damping at both joints [N m s/rad]")
+    g.add_argument("--drive-amplitude", dest="drive_amplitude", type=float, help="torque amplitude at the pivot [N m]")
+    g.add_argument("--drive-frequency", dest="drive_frequency", type=float, help="drive angular frequency [rad/s]")
+    g.add_argument("--drive-phase", dest="drive_phase", type=float, help="drive phase [rad]")
 
 
 def _add_cfg_args(p):
@@ -46,7 +55,7 @@ def _add_cfg_args(p):
         g.add_argument(f"--{k}", type=float, help=f"initial {k} [rad/s]")
     for k in ("m1", "m2", "L1", "L2", "g"):
         g.add_argument(f"--{k}", type=float)
-    g.add_argument("--damping", type=float, help="viscous damping at both joints [N m s/rad]")
+    _add_forcing_args(g)
     g.add_argument("--t-max", dest="t_max", type=float, help="simulated time [s]")
     g.add_argument("--dt", type=float, help="RK4 step [s]")
     g.add_argument("--method", choices=["rk4", "rk45", "dop853"])
@@ -167,9 +176,12 @@ def cmd_map(a):
     from pendulum_sim.core.config import Physical
     from pendulum_sim.experiments import maps
 
+    phys = {k: getattr(a, k) for k in ("m1", "m2", "L1", "L2", "g",
+                                         "drive_amplitude", "drive_frequency", "drive_phase")}
+    phys |= {"damping1": a.damping, "damping2": a.damping}
     spec = maps.MapSpec(observable=a.observable, theta1_range=(a.t1[0], a.t1[1]), theta2_range=(a.t2[0], a.t2[1]),
                         nx=a.res, ny=a.res, t_max=a.t_max or 10.0, dt=a.dt or 0.005,
-                        physical=Physical(g=a.g or 9.81))
+                        physical=Physical(**{k: v for k, v in phys.items() if v is not None}))
     t0 = time.perf_counter()
     arr = maps.compute_map(spec, workers=a.workers, progress=lambda f, _: print(f"  {f:4.0%}", end="\r", flush=True))
     print(f"\ncomputed {spec.nx}x{spec.ny} {spec.observable} map in {time.perf_counter() - t0:.2f} s")
@@ -199,7 +211,12 @@ def _save_map_png(arr, spec, path):
     cb.set_label("log10 first-flip time [s]" if spec.observable == "first_flip" else spec.observable)
     ax.set_xlabel(r"$\theta_1(0)$ [deg]")
     ax.set_ylabel(r"$\theta_2(0)$ [deg]")
-    ax.set_title(f"{spec.observable} · t_max {spec.t_max:g} s · RK4 dt {spec.dt:g} s")
+    p = spec.physical
+    title = f"{spec.observable} · t_max {spec.t_max:g} s · RK4 dt {spec.dt:g} s"
+    if p.has_forcing:
+        title += f"\ndamping {p.damping1:g}/{p.damping2:g} N m s/rad · drive {p.drive_amplitude:g} N m at " \
+                 f"{p.drive_frequency:g} rad/s"
+    ax.set_title(title)
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     plt.close(fig)
@@ -389,7 +406,9 @@ def main(argv=None):
     p.add_argument("--t2", type=float, nargs=2, default=(-180, 180), metavar=("MIN", "MAX"))
     p.add_argument("--t-max", dest="t_max", type=float)
     p.add_argument("--dt", type=float)
-    p.add_argument("--g", type=float)
+    for k in ("m1", "m2", "L1", "L2", "g"):
+        p.add_argument(f"--{k}", type=float)
+    _add_forcing_args(p)
     p.add_argument("--workers", type=int)
     p.add_argument("-o", "--output", default="map.png")
     p.set_defaults(fn=cmd_map)
