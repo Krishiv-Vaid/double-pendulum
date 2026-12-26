@@ -5,7 +5,7 @@ import { resetTokens, token } from "./palettes.js";
 import { bus, state } from "./state.js";
 
 export const THEMES = [["light", "Light"], ["dark", "Dark"], ["system", "System"]];
-export const ACCENTS = [["amber", "Amber"], ["blue", "Blue"], ["green", "Green"], ["coral", "Coral"], ["mono", "Mono"]];
+export const ACCENTS = [["lavender", "Lavender"], ["blue", "Sky"], ["green", "Green"], ["coral", "Coral"], ["mono", "Mono"]];
 
 const root = document.documentElement;
 const systemLight = matchMedia("(prefers-color-scheme: light)");
@@ -17,7 +17,7 @@ const read = (k, def, allowed) => {
 const write = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
 export const themeMode = () => read("dps.theme", "dark", THEMES);
-export const accent = () => read("dps.accent", "amber", ACCENTS);
+export const accent = () => read("dps.accent", "lavender", ACCENTS);
 export const reducedMotion = () => root.classList.contains("reduced-motion");
 
 function apply() {

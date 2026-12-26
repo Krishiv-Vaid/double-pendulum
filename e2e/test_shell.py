@@ -54,7 +54,7 @@ def test_theme_modes_and_accent_persist(open_page):
     page.emulate_media(color_scheme="dark")
     page.wait_for_function("document.documentElement.dataset.theme === 'dark'")  # the change arrives as an event
     page.get_by_role("button", name="Light").click()
-    page.get_by_role("button", name="Blue").click()
+    page.get_by_role("button", name="Sky").click()
     # The saved choice is applied by the head script, before the stylesheet paints.
     page.reload(wait_until="commit")
     page.wait_for_selector("body", state="attached")
@@ -154,3 +154,11 @@ def test_grab_hint_never_overlaps_a_caption(open_page):
           stopped = true; import('/js/sim.js').then((m) => m.setPlaying(false)); }
         if (performance.now() - t0 > 1200) done(worst); else requestAnimationFrame(tick); }; tick(); })""")
     assert seen < 0.1
+
+
+def test_a_saved_accent_that_no_longer_exists_becomes_the_default(open_page):
+    page = open_page("playground", accent="amber")
+    wait_sim(page)
+    assert page.locator("html").get_attribute("data-accent") == "lavender"
+    page.click("#btn-appearance")
+    assert page.get_by_role("button", name="Lavender").get_attribute("aria-pressed") == "true"

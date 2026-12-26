@@ -11,7 +11,7 @@ import pytest
 
 STATIC = Path(__file__).resolve().parents[1] / "pendulum_sim" / "app" / "static"
 CSS = (STATIC / "css" / "app.css").read_text()
-ACCENTS = ("amber", "blue", "green", "coral", "mono")
+ACCENTS = ("lavender", "blue", "green", "coral", "mono")
 HEX = re.compile(r"(?:#|%23)([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b(?!-)")
 RGB = re.compile(r"rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)")
 
@@ -95,6 +95,6 @@ def test_monochrome_option_has_no_hue(theme):
 
 
 def test_dark_theme_is_charcoal_with_layered_surfaces():
-    t = _tokens("dark", "amber")
+    t = _tokens("dark", "lavender")
     layers = [_luminance(t[k]) for k in ("bg", "panel", "raised", "raised-2")]
     assert layers == sorted(layers) and layers[0] > 0.005

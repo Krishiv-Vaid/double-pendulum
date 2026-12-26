@@ -104,7 +104,7 @@ Cancel button.
 
 <table>
 <tr>
-<td><img src="assets/screenshots/playground.png" alt="Playground: a pendulum with a fading amber trail, a note explaining a flip, live readouts, energy charts and event timeline"><br><b>Playground</b>: every parameter, live energy diagnostics, and a time machine (scrub, step, reverse playback, bookmarks, A/B comparison). Grab a mass and throw it; notes computed from the run explain each flip and energy swap</td>
+<td><img src="assets/screenshots/playground.png" alt="Playground: a pendulum with a fading lavender trail, a note explaining a flip, live readouts, energy charts and event timeline"><br><b>Playground</b>: every parameter, live energy diagnostics, and a time machine (scrub, step, reverse playback, bookmarks, A/B comparison). Grab a mass and throw it; notes computed from the run explain each flip and energy swap</td>
 <td><img src="assets/screenshots/studio.png" alt="Chaos Studio: a long-exposure trajectory"><br><b>Chaos Studio</b>: accent and greyscale ramps, 12 trail modes, optional particles, camera and motion blur, an art generator, and 4K/SVG artwork with its exact config saved to the gallery</td>
 </tr>
 <tr>
