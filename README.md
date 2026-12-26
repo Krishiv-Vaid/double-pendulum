@@ -41,11 +41,11 @@ python -m pendulum_sim map --res 300 -o flip-map.png
 |---|---|
 | **Physics** | Lagrangian equations of motion, viscous damping, sinusoidal driving, energy balance, angular momentum, complex-step Jacobian. Separate models: moving pivot and N-link (triple) pendulum |
 | **Integrators** | RK4 (scalar fast path plus a vectorized batch path), RK45 and DOP853 with dense output and event location |
-| **Chaos analysis** | Lyapunov exponents (tangent and two-trajectory, validated on Lorenz), predictability horizons, Poincaré sections with root-found crossings, normal modes, equilibrium stability, spectra, recurrence |
-| **Experiments** | Butterfly ensembles of 2–2000 pendulums with a numerical-error control, parallel cached chaos maps, 1D/2D parameter sweeps, integrator lab, 25 verified presets, 8 challenges with feedback, art search |
+| **Chaos analysis** | Lyapunov exponents and full spectrum (validated on Lorenz), predictability horizons, Poincaré sections with root-found crossings, normal modes, equilibrium stability, spectra, recurrence |
+| **Experiments** | Butterfly ensembles of 2–2000 pendulums with a numerical-error control, parallel cached chaos maps, 1D/2D parameter sweeps, bifurcation diagrams, side-by-side runs, integrator lab, 25 verified presets, 8 challenges with feedback, art search |
 | **Visuals** | Strictly monochrome: white on black (default) or black on white. Supersampled renderer with 12 trail modes, optional particles, 5 camera modes, motion blur and greyscale ramps; series are distinguished by tone and dash, never by hue |
 | **Export** | GIF, MP4, WebM, PNG sequences, 4K, transparent PNG, SVG, publication figures, CSV with units, reproducible zip bundles |
-| **Engineering** | 227 tests, including an independent Euler–Lagrange check and the dashboard API; CI; benchmark suite; full documentation |
+| **Engineering** | 258 tests, including an independent Euler–Lagrange check and the dashboard API; CI; benchmark suite; full documentation |
 
 ## Gallery
 
@@ -219,6 +219,7 @@ python -m pendulum_sim presets                                   # 25 presets
 python -m pendulum_sim simulate --preset double_flip --bundle flip.zip   # reproducible bundle (config + data + stamp)
 python -m pendulum_sim butterfly --preset butterfly --n 50 --epsilon 1e-8
 python -m pendulum_sim lyapunov --theta1 150 --theta2 150 --t-max 60 --scan --csv lyap.csv
+python -m pendulum_sim lab pendulum-lab-bifurcation.json -o result.json   # rerun a file saved in the Physics Lab
 python -m pendulum_sim poincare --energy -15 --n 10 -o section.png
 python -m pendulum_sim map --observable sensitivity --res 400 -o sensitivity.png
 python -m pendulum_sim map --t1 -120 -100 --t2 50 70 --res 300 -o zoom.png
@@ -258,6 +259,7 @@ python -m pendulum_sim simulate --preset classic --csv trajectory.csv
 | Euler–Lagrange residual from an independent Cartesian Lagrangian | converges to 0 as O(Δt²); a deliberately wrong model fails |
 | README matrix equation vs implementation | identical (`numpy.linalg.solve` vs Cramer) |
 | RK4 order of accuracy | 4.05 observed |
+| Lyapunov spectrum on Lorenz-63 | 0.918, −0.010, −14.574 (literature 0.906, 0, −14.572); the sum equals −13.667 as it must |
 | Lyapunov estimator on Lorenz-63 | 0.906 ± 0.06 (literature 0.9056) |
 | Normal modes (equal masses and lengths) | √((2∓√2)g/L) exactly; θ2/θ1 = ±√2 |
 | Poincaré crossings | θ1 ≡ 0 to 10⁻⁶ on re-integration |

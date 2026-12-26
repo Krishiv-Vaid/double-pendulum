@@ -56,9 +56,9 @@ export function configControls({ open = ["initial", "physical"], initial = true,
   sections.push(section("Masses, lengths, gravity", open.includes("physical"), refs.m1, refs.m2, refs.L1, refs.L2, refs.g, gbtns));
 
   if (forcing) {
-    refs.b1 = S("physical", "damping1", { label: "Pivot damping b₁", unit: "N·m·s", min: 0, max: 1, step: 0.001, digits: 3, tip: "Viscous torque −b₁ω₁ at the pivot" });
-    refs.b2 = S("physical", "damping2", { label: "Elbow damping b₂", unit: "N·m·s", min: 0, max: 1, step: 0.001, digits: 3, tip: "Viscous torque −b₂(ω₂−ω₁) at the elbow joint" });
-    refs.A = S("physical", "drive_amplitude", { label: "Drive torque A", unit: "N·m", min: 0, max: 10, step: 0.01, digits: 3, tip: "Applied torque A cos(Ωt + φ) on the upper rod at the pivot" });
+    refs.b1 = S("physical", "damping1", { label: "Pivot damping b₁", unit: "N·m·s", min: 0, max: 3, step: 0.001, digits: 3, tip: "Viscous torque −b₁ω₁ at the pivot" });
+    refs.b2 = S("physical", "damping2", { label: "Elbow damping b₂", unit: "N·m·s", min: 0, max: 3, step: 0.001, digits: 3, tip: "Viscous torque −b₂(ω₂−ω₁) at the elbow joint" });
+    refs.A = S("physical", "drive_amplitude", { label: "Drive torque A", unit: "N·m", min: 0, max: 50, step: 0.01, digits: 3, tip: "Applied torque A cos(Ωt + φ) on the upper rod at the pivot" });
     refs.W = S("physical", "drive_frequency", { label: "Drive frequency Ω", unit: "rad/s", min: 0, max: 15, step: 0.01, digits: 3 });
     refs.phi = S("physical", "drive_phase", { label: "Drive phase φ", unit: "rad", min: -3.1416, max: 3.1416, step: 0.01, digits: 3 });
     sections.push(section("Damping & driving", open.includes("forcing"), refs.b1, refs.b2, refs.A, refs.W, refs.phi,
@@ -340,7 +340,7 @@ export function miniTransport(lc, { speeds = [0.1, 0.25, 0.5, 1, 2, 4] } = {}) {
   sp.value = String(lc.speed);
   sp.addEventListener("change", () => { lc.speed = +sp.value; });
   const scrub = h("input", { type: "range", min: 0, max: 1000, value: 0, "aria-label": "Time", style: { flex: 1, minWidth: "110px" } });
-  scrub.addEventListener("input", () => { lc.play(false); lc.set((scrub.value / 1000) * lc.tEnd); });
+  scrub.addEventListener("input", () => { const t = (scrub.value / 1000) * lc.tEnd; lc.play(false); lc.set(t); });
   const time = h("span", { class: "time" });
   const el = h("div", { class: "transport mini" }, restart, play, scrub, time, sp);
   el.update = () => {

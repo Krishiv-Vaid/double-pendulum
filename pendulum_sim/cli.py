@@ -340,6 +340,32 @@ def cmd_bench(a):
     benchmarks.main((["--quick"] if a.quick else []) + (["--output", a.output] if a.output else []))
 
 
+def cmd_lab(a):
+    """Rerun an experiment saved with "Config" in the Physics Lab."""
+    from pendulum_sim.app import api
+    from pendulum_sim.app.server import JOB_KINDS, SYNC_POST
+
+    try:
+        d = json.loads(Path(a.file).read_text())
+    except (OSError, json.JSONDecodeError) as e:
+        sys.exit(f"cannot read {a.file}: {e}")
+    if not isinstance(d, dict) or d.get("format") != "double-pendulum-lab" or not isinstance(d.get("request"), dict):
+        sys.exit(f"{a.file} is not a Physics Lab file")
+    fn = JOB_KINDS.get(d.get("kind")) or SYNC_POST.get(d.get("kind"))
+    if fn is None:
+        sys.exit(f"unknown experiment kind {d.get('kind')!r}")
+    try:
+        result = fn(d["request"])
+    except api.ApiError as e:
+        sys.exit(f"error: {e}")
+    text = json.dumps({"experiment": d.get("experiment"), "request": d["request"], "result": result})
+    if a.output:
+        Path(a.output).write_text(text)
+        print(f"wrote {a.output}")
+    else:
+        print(text)
+
+
 def cmd_serve(a):
     try:
         from pendulum_sim.app.server import main as serve_main
@@ -472,6 +498,11 @@ def main(argv=None):
     p.add_argument("--quick", action="store_true")
     p.add_argument("--output")
     p.set_defaults(fn=cmd_bench)
+
+    p = sub.add_parser("lab", help="rerun a Physics Lab config file and write its result as JSON")
+    p.add_argument("file")
+    p.add_argument("-o", "--output", help="result file (default: standard output)")
+    p.set_defaults(fn=cmd_lab)
 
     p = sub.add_parser("serve", help="launch the interactive dashboard")
     p.add_argument("rest", nargs=argparse.REMAINDER, help="options passed to the dashboard server")

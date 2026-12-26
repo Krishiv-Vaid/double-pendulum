@@ -1,6 +1,7 @@
-"""Finite-time largest Lyapunov exponent (Benettin et al. 1980).
+"""Finite-time Lyapunov exponents (Benettin et al. 1980).
 
-Two estimators share one interface:
+:func:`lyapunov_spectrum` returns all of them. For the largest one alone, two
+estimators share one interface:
 
 * ``tangent`` (default): integrates the variational equations
   dv/dt = J(y) v alongside the trajectory, using complex-step Jacobian-vector
@@ -166,6 +167,108 @@ def double_pendulum_lyapunov(cfg, t_max: float | None = None, **kw) -> LyapunovR
         wrap=(0, 1),
         **kw,
     )
+
+
+@dataclass
+class LyapunovSpectrum:
+    t: np.ndarray  # elapsed averaging time at each re-orthonormalization (s)
+    running: np.ndarray  # running estimates, shape (len(t), dim) (1/s)
+    exponents: np.ndarray  # final estimates, descending (1/s)
+    y_start: np.ndarray  # state when averaging began (after the transient)
+    y_end: np.ndarray
+    dt: float
+    renorm_interval: float
+
+    @property
+    def total(self) -> float:
+        """Sum of all exponents: the mean rate at which phase-space volume grows."""
+        return float(np.sum(self.exponents))
+
+    @property
+    def kaplan_yorke(self) -> float:
+        return kaplan_yorke_dimension(self.exponents)
+
+
+def kaplan_yorke_dimension(exponents) -> float:
+    """D = j + (l_1 + ... + l_j)/|l_{j+1}|, with j the largest index whose partial
+    sum is still non-negative. Equal to the full dimension for a volume-preserving flow."""
+    lam = np.sort(np.asarray(exponents, dtype=float))[::-1]
+    c = np.cumsum(lam)
+    j = int(np.count_nonzero(c >= 0))
+    if j == 0:
+        return 0.0
+    if j == lam.size:
+        return float(j)
+    return float(j + c[j - 1] / abs(lam[j]))
+
+
+def lyapunov_spectrum(
+    f: Callable,
+    y0,
+    t_max: float,
+    dt: float = 1e-3,
+    renorm_interval: float = 0.1,
+    weights=None,
+    transient: float = 0.0,
+    callback: Callable[[float], bool] | None = None,
+) -> LyapunovSpectrum:
+    """All Lyapunov exponents of dy/dt = f(t, y), by QR re-orthonormalization
+    (Benettin et al. 1980; Shimada & Nagashima 1979).
+
+    A full set of tangent vectors v_k rides along as the imaginary part of
+    ``y + i h v_k`` with h = 1e-30, so one complex RK4 step advances the state
+    and applies the exact derivative of that step to every vector. The vectors
+    also evolve through ``transient`` (so they are already aligned when
+    averaging starts), which is excluded from the averages.
+    """
+    h = 1e-30
+    y = np.array(y0, dtype=float)
+    dim = y.size
+    w = np.ones(dim) if weights is None else np.asarray(weights, dtype=float)
+    steps_per = max(1, int(round(renorm_interval / dt)))
+    interval = steps_per * dt
+    n_int, n_tr = int(t_max / interval + 1e-9), int(round(transient / interval))
+    if n_int < 1:
+        raise ValueError("t_max must exceed one renormalization interval")
+    Q = np.eye(dim)  # rows: orthonormal in the weighted norm
+    logs = np.empty((n_int, dim))
+    y_start = y.copy()
+    t = 0.0
+    done = n_int
+    for k in range(-n_tr, n_int):
+        z = y + 1j * h * (Q / w)
+        for _ in range(steps_per):
+            z = rk4_step(f, t, z, dt)
+            t += dt
+        y = z[0].real.copy()
+        q, r = np.linalg.qr((z.imag / h * w).T)
+        Q = q.T
+        growth = np.log(np.abs(np.diag(r)))
+        if not np.all(np.isfinite(growth)):
+            raise FloatingPointError(f"non-finite tangent vectors at t={t:.4g}s")
+        if k >= 0:
+            logs[k] = growth
+        elif k == -1:
+            y_start = y.copy()
+        if callback is not None and callback((k + n_tr) / (n_int + n_tr)):
+            done = max(1, k + 1)
+            break
+    logs = logs[:done]
+    elapsed = interval * np.arange(1, done + 1)
+    running = np.cumsum(logs, axis=0) / elapsed[:, None]
+    return LyapunovSpectrum(elapsed, running, np.sort(running[-1])[::-1], y_start, y, dt, interval)
+
+
+def double_pendulum_spectrum(cfg, t_max: float, **kw) -> LyapunovSpectrum:
+    """:func:`lyapunov_spectrum` of the double pendulum in the same dimensionless
+    norm as :func:`double_pendulum_lyapunov`."""
+    from pendulum_sim.core import physics
+
+    p = cfg.physical
+    tau = physics.natural_time_scale(p)
+    kw.setdefault("dt", 2e-3)
+    return lyapunov_spectrum(lambda t, y: physics.derivatives(t, y, p), cfg.initial.state(), t_max,
+                             weights=(1.0, 1.0, tau, tau), **kw)
 
 
 def sensitivity_scan(cfg, t_max: float, d0s=(1e-10, 1e-8, 1e-6), intervals=(0.05, 0.1, 0.5), dt=2e-3):

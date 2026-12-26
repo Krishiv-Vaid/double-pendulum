@@ -61,6 +61,10 @@ JOB_KINDS = {
     "map": api.chaos_map,
     "butterfly": api.butterfly,
     "lyapunov": api.lyapunov_run,
+    "lyapunov_spectrum": api.lyapunov_spectrum,
+    "compare": api.compare_runs,
+    "bifurcation": api.bifurcation_run,
+    "poincare_live": api.poincare_live,
     "lyapunov_scan": api.lyapunov_scan,
     "lyapunov_validate": api.lyapunov_validate,
     "poincare": api.poincare_run,
@@ -364,6 +368,8 @@ class Handler(BaseHTTPRequestHandler):
             # Validate cheaply up-front where possible so obvious errors are synchronous.
             if kind == "map":
                 api.map_spec(body)
+            elif kind == "compare":
+                api.parse_config(body.get("a")), api.parse_config(body.get("b"))
             elif kind not in ("lyapunov_validate",):
                 api.parse_config(body.get("config") or {})
             job = JOBS.submit(kind, lambda ctx: fn(body, ctx))

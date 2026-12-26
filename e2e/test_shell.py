@@ -65,12 +65,10 @@ def test_canvas_colours_follow_theme_and_accent(open_page):
     page = open_page()
     wait_sim(page)
     pixel = "[...document.querySelector('.stage canvas').getContext('2d').getImageData(3, 200, 1, 1).data]"
-    page.wait_for_timeout(200)
-    dark = page.evaluate(pixel)
+    mean = f"(p => (p[0] + p[1] + p[2]) / 3)({pixel})"
+    page.wait_for_function(f"(m => m > 15 && m < 40)({mean})")
     page.keyboard.press("t")
-    page.wait_for_timeout(200)
-    light = page.evaluate(pixel)
-    assert 15 < sum(dark[:3]) / 3 < 40 and sum(light[:3]) / 3 > 240
+    page.wait_for_function(f"{mean} > 240")
 
 
 def test_focus_mode_and_side_panels(open_page):

@@ -77,13 +77,15 @@ visualization → export/UI.**
 | `core/simulation.py` | `simulate()` and `Result` with energy and energy-balance diagnostics |
 | `core/nlink.py`, `core/pivot.py` | triple/N-link pendulum and moving-pivot models |
 | `analysis/events.py` | flips, rotation counts, peaks, timeline bookmarks |
-| `analysis/lyapunov.py` | Benettin estimator (tangent and two-trajectory), sensitivity scan, Lorenz validator |
+| `analysis/lyapunov.py` | Benettin estimator (tangent and two-trajectory), full QR spectrum, sensitivity scan, Lorenz validator |
 | `analysis/poincare.py` | event-based sections, fixed-energy initial conditions |
 | `analysis/linear.py` | normal modes, linear solution, equilibria |
 | `analysis/spectral.py` | FFT spectra, recurrence matrices |
 | `experiments/ensemble.py` | batched RK4, butterfly experiment with numerical control |
 | `experiments/maps.py` | initial-condition maps: chunked, parallel, cached, cancellable |
 | `experiments/sweeps.py` | 1D/2D parameter sweeps, tolerance sweeps |
+| `experiments/bifurcation.py` | strobed samples and periods over a parameter |
+| `experiments/compare.py` | two runs on one clock, separation and divergence time |
 | `experiments/integrator_lab.py` | method comparison, RK4 convergence order |
 | `experiments/presets.py` | 25 presets with verified claims |
 | `experiments/challenges.py`, `art.py` | challenge evaluators, art-search heuristics |

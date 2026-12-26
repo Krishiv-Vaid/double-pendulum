@@ -468,3 +468,51 @@ table.data td.num, table.data th.num { font-family: var(--mono); text-align: rig
   .app.focus .stage { min-height: 0; }
 }
 @media (forced-colors: active) { .btn, .seg button, .nav-item { border: 1px solid ButtonText; } }
+
+/* ---------------------------------------------------------------- Physics Lab */
+.lead { margin: 0; font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.2px; }
+.row-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); }
+.lab-home { display: grid; gap: var(--sp-5); }
+.lab-home .group { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; margin: 0 0 var(--sp-3); font-size: var(--fs-md); }
+.lab-home .group span { font-weight: 400; font-size: var(--fs-sm); color: var(--text-3); }
+.lab-card { display: grid; grid-template-rows: auto auto 1fr; gap: 4px; padding: var(--sp-4); border-radius: var(--r-md); background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow-1); color: var(--text); text-decoration: none; transition: border-color 120ms, background 120ms; }
+.lab-card:hover { border-color: var(--border-strong); background: var(--raised); }
+.lab-card .glyph { color: var(--accent); height: 40px; margin-bottom: var(--sp-2); }
+.lab-card .glyph svg { height: 100%; width: auto; }
+.lab-card p { margin: 0; color: var(--text-2); font-size: var(--fs-sm); }
+.back { color: var(--text-2); font-size: var(--fs-sm); text-decoration: none; }
+.back:hover { color: var(--accent); }
+.step { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-sm); font-weight: 600; }
+.step span { display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--r-full); background: var(--accent-soft); color: var(--accent); font: 600 var(--fs-xs)/1 var(--mono); }
+.lab-setup .runbar { position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--border); }
+.btn.attention { box-shadow: 0 0 0 3px var(--accent-soft); }
+.lab-area { flex: 1; min-height: 0; }
+.lab-area > .stack { gap: var(--sp-3); }
+.lab-area > .grow { height: 100%; grid-template-rows: minmax(0, 1fr) auto; }
+/* Charts keep their size while hidden, so the first result draws at once. */
+.lab-centre.before { position: relative; overflow: hidden; }
+.lab-centre.before > .lab-tiles, .lab-centre.before > .lab-area { visibility: hidden; }
+.lab-centre > .lab-empty { display: none; }
+.lab-centre.before > .lab-empty { display: block; position: absolute; inset: 0; z-index: 1; }
+.lab-centre.busy .lab-area { opacity: .55; transition: opacity 200ms; }
+.meaning { display: grid; gap: 10px; font-size: var(--fs-md); line-height: 1.55; }
+.meaning p { margin: 0; color: var(--text-2); }
+.meaning p b { color: var(--text); font-weight: 600; }
+.duo .stage-wrap { height: 340px; }
+.duo.tall { min-height: 380px; }
+.duo.tall .stage-wrap { height: auto; }
+.duo .stage { min-height: 0; }
+.note.block { display: block; }
+.stage.tall { height: 420px; flex: none; }
+.chart.map-tall { height: 520px; }
+.pair-select { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.diff input, .diff select { width: 100%; min-width: 0; padding: 4px 6px; font: var(--fs-xs) var(--mono); }
+.diff td { padding: 3px; } .diff .unit { color: var(--text-3); font-size: var(--fs-xs); }
+.diff .changed td:first-child { color: var(--accent); font-weight: 600; }
+@media (max-width: 860px) {
+  .lab-area > .grow { height: auto; }
+  .duo .stage-wrap, .duo.tall .stage-wrap { height: 64vw; }
+  .duo.tall .chart.fill { height: 84vw; }
+  .lab-centre.before { min-height: 46vh; max-height: 46vh; }
+}
+@media (max-width: 860px) { .transport.mini { flex-wrap: nowrap; } .transport.mini input[type=range] { min-width: 50px !important; } }

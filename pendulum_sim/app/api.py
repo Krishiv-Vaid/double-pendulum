@@ -30,7 +30,17 @@ from pendulum_sim.core import nlink, physics, pivot
 from pendulum_sim.core.config import METHODS, Initial, Numerics, Physical, SimConfig
 from pendulum_sim.core.integrators import integrate_rk4
 from pendulum_sim.core.simulation import simulate as core_simulate
-from pendulum_sim.experiments import art, challenges, ensemble, integrator_lab, maps, presets, sweeps
+from pendulum_sim.experiments import (
+    art,
+    bifurcation,
+    challenges,
+    compare,
+    ensemble,
+    integrator_lab,
+    maps,
+    presets,
+    sweeps,
+)
 
 MAX_SAMPLES = 40_000  # stored samples returned by /simulate
 MAX_RK4_STEPS = 2_000_000  # per single trajectory request
@@ -112,6 +122,7 @@ def meta(_body=None) -> dict:
         "version": pendulum_sim.__version__,
         "methods": list(METHODS),
         "map_observables": list(maps.OBSERVABLES),
+        "bifurcation_keys": list(bifurcation.KEYS),
         "sweep_observables": list(sweeps.OBSERVABLES),
         "sweep_keys": list(sweeps.PHYSICAL_KEYS + sweeps.INITIAL_KEYS + sweeps.DERIVED_KEYS),
         "art_objectives": list(art.OBJECTIVES),
@@ -163,7 +174,12 @@ def simulate(body: dict) -> dict:
     res = core_simulate(cfg)
     if not res.success:
         raise ApiError(f"integration failed: {res.message}")
-    sim_s = time.perf_counter() - t0
+    return sim_payload(res, time.perf_counter() - t0)
+
+
+def sim_payload(res, sim_s: float) -> dict:
+    """The JSON form of a simulation Result (see :func:`simulate`)."""
+    cfg = res.config
     y = res.y
     e = res.energy
     acc = res.accelerations
@@ -202,6 +218,25 @@ def simulate(body: dict) -> dict:
         }
         out["work"]["drive_torque"] = arr(physics.drive_torque(res.t, p) * np.ones_like(res.t), 6)
     return out
+
+
+def compare_runs(body: dict, ctx=None) -> dict:
+    """Two configs sampled at identical times, their separation and when they part."""
+    a, b = parse_config(body.get("a")), parse_config(body.get("b"))
+    for c in (a, b):
+        _check_budget(c)
+    try:
+        r = compare.compare(a, b, _num(body, "threshold", 0.5, 1e-6, 10))
+    except FloatingPointError as e:
+        raise ApiError(f"integration failed: {e}") from None
+    if ctx is not None:
+        ctx.progress(0.7, message="encoding both runs")
+    d = r["separation"]
+    log = np.log10(d, out=np.full_like(d, np.nan), where=d > 0)
+    return {"a": sim_payload(r["a"], r["a"].runtime), "b": sim_payload(r["b"], r["b"].runtime),
+            "separation": arr(d, 5), "log10_separation": arr(log, 5), "divergence": r["divergence"],
+            "time_scale": physics.natural_time_scale(a.physical),
+            "metric": "||(wrap dθ1, wrap dθ2, τ dω1, τ dω2)||₂ with τ = sqrt(L1/g) of run A"}
 
 
 def export_csv(body: dict) -> tuple[str, str]:
@@ -382,6 +417,46 @@ def lyapunov_run(body: dict, ctx=None) -> dict:
     }
 
 
+def lyapunov_spectrum(body: dict, ctx=None) -> dict:
+    """All four exponents, plus what their sum has to be for this system."""
+    cfg = parse_config(body.get("config"))
+    t_max = _num(body, "t_max", 60.0, 1.0, 600.0)
+    dt = _num(body, "dt", 2e-3, 2e-4, 0.01)
+    if t_max / dt > 300_000:
+        raise ApiError("t_max/dt too large (limit 3e5 steps)")
+    cb = None
+    if ctx is not None:
+        def cb(frac):
+            ctx.progress(frac)
+            return ctx.cancelled()
+    interval = _num(body, "renorm_interval", 0.1, dt, 5.0)
+    r = lyapunov.double_pendulum_spectrum(cfg, t_max, dt=dt, renorm_interval=interval,
+                                          transient=_num(body, "transient", 5.0, 0.0, 100.0), callback=cb)
+    if ctx is not None:
+        ctx.check()
+    p = cfg.physical
+    stride = max(1, len(r.t) // 1500)
+    conservative = not p.has_forcing
+
+    def log_det(y):
+        return math.log(p.m1 + p.m2 * math.sin(y[0] - y[1]) ** 2)
+
+    return {
+        "t": arr(r.t[::stride], 7),
+        "running": [arr(r.running[::stride, k], 6) for k in range(4)],
+        "exponents": r.exponents.tolist(),
+        "sum": r.total,
+        # For a conservative system phase volume is constant in (angle, momentum); in
+        # (angle, velocity) it changes only through det M, which fixes the finite-time sum.
+        "expected_sum": -(log_det(r.y_end) - log_det(r.y_start)) / float(r.t[-1]) if conservative else None,
+        "conservative": conservative,
+        "driven": bool(p.drive_amplitude and p.drive_frequency),
+        "kaplan_yorke": None if conservative else r.kaplan_yorke,
+        "dt": r.dt, "renorm_interval": r.renorm_interval, "averaging_time": float(r.t[-1]),
+        "norm": "Euclidean in (θ1, θ2, τω1, τω2), τ = sqrt(L1/g)",
+    }
+
+
 def lyapunov_scan(body: dict, ctx=None) -> dict:
     cfg = parse_config(body.get("config"))
     t_max = _num(body, "t_max", 30.0, 1.0, 120.0)
@@ -392,10 +467,14 @@ def lyapunov_scan(body: dict, ctx=None) -> dict:
 
 
 def lyapunov_validate(_body=None, ctx=None) -> dict:
-    """Validate the estimator on Lorenz-63 (reference λmax ≈ 0.9056)."""
+    """Validate the estimators on Lorenz-63 (reference λ ≈ 0.9056, 0, −14.5723; the sum is exactly −41/3)."""
+    s = lyapunov.lyapunov_spectrum(lyapunov.lorenz, [1.0, 1.0, 1.0], 60.0, dt=0.005, renorm_interval=0.1,
+                                   transient=10.0)
     r = lyapunov.largest_lyapunov(lyapunov.lorenz, [1.0, 1.0, 1.0], 60.0, dt=0.005, renorm_interval=0.1,
                                   transient=10.0)
     return {"system": "Lorenz-63 (σ=10, ρ=28, β=8/3)", "estimate": r.lam, "reference": 0.9056,
+            "spectrum": s.exponents.tolist(), "spectrum_reference": [0.9056, 0.0, -14.5723],
+            "sum": s.total, "sum_reference": -41 / 3,
             "t": arr(r.t[::5]), "running": arr(r.running[::5])}
 
 
@@ -454,6 +533,39 @@ def poincare_run(body: dict, ctx=None) -> dict:
             for y0, r in zip(initials, results)
         ],
     }
+
+
+def poincare_live(body: dict, ctx=None) -> dict:
+    """One trajectory with its section, from the same integration, for synchronized playback."""
+    cfg = parse_config(body.get("config"))
+    t_max = _num(body, "t_max", 300.0, 5.0, MAX_POINCARE_T)
+    dt = max(1 / 60, t_max / MAX_SAMPLES)
+    if ctx is not None:
+        ctx.progress(0.1, message="integrating (DOP853, rtol = 1e-10)")
+    try:
+        r = poincare.live_section(cfg.physical, cfg.initial.state(), t_max, dt, str(body.get("surface", "theta1")))
+    except (ValueError, FloatingPointError) as e:
+        raise ApiError(str(e)) from None
+    p = cfg.physical
+    # Is it a curve or a cloud? A few hundred dots cannot tell reliably (fractal
+    # dimension estimates scatter from 0.4 to 2.6 on regular orbits), so measure
+    # how fast neighbours separate instead: over about 190 natural times a regular
+    # orbit reaches e^1 to e^4, a chaotic one e^10 or more.
+    tau = physics.natural_time_scale(p)
+    horizon = 190.0 * tau
+    if ctx is not None:
+        ctx.progress(0.5, message="measuring how fast neighbours separate")
+    lam = lyapunov.double_pendulum_lyapunov(cfg, horizon, dt=tau / 50)
+    E = physics.total_energy(r["crossing_y"], p)
+    E0 = float(physics.total_energy(np.array(cfg.initial.state()), p))
+    return {"dt": dt, "theta1": arr(r["y"][:, 0], 7), "theta2": arr(r["y"][:, 1], 7),
+            "crossing_t": arr(r["crossing_t"], 9), "angle": arr(r["angle"], 7), "omega": arr(r["omega"], 7),
+            "lyapunov": lam.lam, "lyapunov_time": horizon, "log_growth": lam.lam * horizon,
+            "period": int(bifurcation.detect_period(r["crossing_y"][len(E) // 2:][None])[0])
+            if body.get("surface") == "drive" and len(E) >= 16 else None,
+            "plotted": r["plotted"], "surface": str(body.get("surface", "theta1")), "energy": E0,
+            "energy_drift": float(np.max(np.abs(E - E0))) if len(E) and not p.has_forcing else None,
+            "conservative": not p.has_forcing, "runtime_s": r["runtime_s"], "config": cfg.to_dict()}
 
 
 # --------------------------------------------------------------------------
@@ -558,7 +670,16 @@ def modes(body: dict) -> dict:
     for e in eq:
         e["theta1_deg"] = math.degrees(e["theta1"])
         e["theta2_deg"] = math.degrees(e["theta2"])
-    # Linear vs nonlinear comparison for the requested initial state
+    # Linear vs nonlinear comparison: a pure mode, the current shape, or the current state as it is
+    shape = body.get("shape")
+    if shape is not None:
+        if shape not in ("mode1", "mode2", "current"):
+            raise ApiError("shape must be mode1, mode2 or current")
+        a = _num(body, "amplitude_deg", 5.0, 0.01, 179.0)
+        i = cfg.initial
+        ratio = (i.theta2_deg / i.theta1_deg if i.theta1_deg else 1.0) if shape == "current" \
+            else nm["shape_ratio_theta2_over_theta1"][int(shape[-1]) - 1]
+        cfg = replace(cfg, initial=Initial(a, a * ratio))
     t_max = _num(body, "t_max", 20.0, 1.0, 120.0)
     c2 = cfg.with_(**{"numerics.t_max": t_max, "numerics.output_dt": 1 / 60, "numerics.method": "dop853",
                       "numerics.rtol": 1e-10, "numerics.atol": 1e-10})
@@ -628,6 +749,41 @@ def sweep_run(body: dict, ctx=None) -> dict:
             "runtime_s": r["runtime_s"], "t_max": t_max, "dt": dt,
             "min": float(np.nanmin(vals)) if np.isfinite(vals).any() else None,
             "max": float(np.nanmax(vals)) if np.isfinite(vals).any() else None}
+
+
+def bifurcation_run(body: dict, ctx=None) -> dict:
+    cfg = parse_config(body.get("config"))
+    key = str(body.get("key", "drive_amplitude"))
+    lo, hi = _num(body, "min", 0.0), _num(body, "max", 1.0)
+    if hi <= lo:
+        raise ApiError("max must be larger than min")
+    n = int(_num(body, "n", 240, 2, 800, int))
+    transient = int(_num(body, "transient", 200, 0, 2000, int))
+    samples = int(_num(body, "samples", 64, 4, 400, int))
+    steps = int(_num(body, "steps_per_period", 120, 40, 2000, int))
+    if n * (transient + samples) * steps > MAX_SWEEP_WORK:
+        raise ApiError(f"workload too large (limit {MAX_SWEEP_WORK:.0g} point-steps)")
+
+    def cb(frac):
+        if ctx is None:
+            return False
+        ctx.progress(frac)
+        return ctx.cancelled()
+
+    values = np.linspace(lo, hi, n)
+    try:
+        for v in (lo, hi):
+            replace(cfg, physical=replace(cfg.physical, **{key: v})).validate()
+        r = bifurcation.bifurcation(cfg, key, values, transient, samples, steps, callback=cb)
+    except (TypeError, ValueError) as e:
+        raise ApiError(str(e)) from None
+    y = r.states
+    if not np.all(np.isfinite(y)):
+        raise ApiError("the integration blew up: use more steps per period")
+    return {"key": key, "values": arr(values, 9), "n": n, "samples": samples, "transient": transient,
+            "steps_per_period": steps, "max_period": bifurcation.MAX_PERIOD,
+            "theta1": f32(physics.wrap_angle(y[..., 0])), "theta2": f32(physics.wrap_angle(y[..., 1])),
+            "omega1": f32(y[..., 2]), "omega2": f32(y[..., 3]), "period": r.period.tolist(), "runtime_s": r.runtime_s}
 
 
 def tolerance_sweep(body: dict, ctx=None) -> dict:

@@ -37,6 +37,7 @@ export function fmt(v, digits = 3) {
 
 export function fmtSig(v, sig = 3) {
   if (v === null || v === undefined || !Number.isFinite(v)) return fmt(v);
+  if (v === 0) return "0";
   return Math.abs(v) >= 1e-3 && Math.abs(v) < 1e5 ? String(Number(v.toPrecision(sig))) : v.toExponential(sig - 1);
 }
 
@@ -287,8 +288,8 @@ export function installTooltips() {
 }
 
 /** Resize a canvas to its CSS box at device pixel ratio; returns [w, h, dpr] in CSS pixels. */
-export function fitCanvas(c, maxDpr = 2) {
-  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+export function fitCanvas(c, maxDpr = 2, force = 0) {
+  const dpr = force || Math.min(window.devicePixelRatio || 1, maxDpr);
   const r = c.getBoundingClientRect();
   const w = Math.max(1, Math.round(r.width * dpr)), hgt = Math.max(1, Math.round(r.height * dpr));
   if (c.width !== w || c.height !== hgt) { c.width = w; c.height = hgt; }

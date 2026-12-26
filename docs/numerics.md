@@ -90,6 +90,38 @@ The largest finite-time exponent follows Benettin et al. (1980):
   predictability horizon $T_p = \ln(\delta_\text{max}/\delta_0)/\lambda$
   assumes uniform exponential growth, so it is an order-of-magnitude guide.
 
+### Full spectrum
+
+`lyapunov_spectrum` follows four tangent vectors at once and re-orthonormalizes
+them with a QR factorization; the logs of the diagonal of R average to the four
+exponents. The tangent flow uses the complex-step derivative of the vector
+field, which has no subtraction and so no finite-difference error. Two checks
+hold independently of the initial condition:
+
+* the sum equals the time average of the divergence of the flow. In (θ, ω)
+  coordinates that is not identically zero for the undamped pendulum, but it is
+  the total derivative of −ln det M(θ), so it stays bounded and the sum tends to
+  zero as 1/T. The Lab shows the exact finite-time value next to the measured one;
+* on Lorenz-63 the sum is −(σ + 1 + β) = −13.667 exactly, and the exponents
+  match the published 0.906, 0, −14.572.
+
+## Driven motion: strobes, periods and bifurcation diagrams
+
+`experiments/bifurcation.py` integrates one pendulum per parameter value with
+fixed-step RK4, using a whole number of steps per drive period, so each sample
+falls exactly on the strobe. After a discarded transient it stores one state per
+period. A motion counts as period-n if every stored state agrees with the one n
+samples later, for the smallest n up to 16; otherwise it is reported as "no
+repeat", which covers both chaos and slow settling. The test suite checks the
+method on the period-doubling sequence of the single driven pendulum published
+by Baker and Gollub (a double pendulum with a negligible lower mass).
+
+The live Poincaré section records its crossings by event location in the same
+DOP853 integration that draws the motion. Whether the dots form curves or a cloud
+is decided from the finite-time Lyapunov exponent, not from the dots: with a few
+hundred points, correlation-dimension estimates of regular orbits scattered
+between 0.4 and 2.6 in our tests.
+
 ## Initial-condition maps
 
 Every pixel is integrated with vectorized RK4: dt = 0.005 s by default and up

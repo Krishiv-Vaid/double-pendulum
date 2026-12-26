@@ -59,6 +59,7 @@ def open_page(browser, base_url):
         page.on("pageerror", lambda e: problems.append(f"{view}: {e}"))
         page.on("console", lambda m: problems.append(f"{view}: {m.text}")
                 if m.type == "error" else None)
+        page.problems = problems
         page.goto(f"{base_url}/#/{view}")
         page.wait_for_function("document.querySelector('#view').children.length > 0")
         return page

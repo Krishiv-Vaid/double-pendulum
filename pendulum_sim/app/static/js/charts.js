@@ -57,7 +57,7 @@ class Base {
   }
   /** Size both canvases and point drawing at the cached layer. */
   begin() {
-    const [w, hh, dpr] = fitCanvas(this.canvas);
+    const [w, hh, dpr] = fitCanvas(this.canvas, 2, this.exportScale);
     this.dpr = dpr;
     if (this.layer.width !== this.canvas.width || this.layer.height !== this.canvas.height) { this.layer.width = this.canvas.width; this.layer.height = this.canvas.height; }
     const ctx = this.layer.getContext("2d");
@@ -99,6 +99,17 @@ class Base {
     const tw = this.tip.offsetWidth, th = this.tip.offsetHeight;
     this.tip.style.left = `${x + 14 + tw > this.w ? Math.max(0, x - tw - 14) : x + 14}px`;
     this.tip.style.top = `${Math.max(0, Math.min(this.h - th, y - th / 2))}px`;
+  }
+  /** The chart as a separate canvas at `scale` pixels per CSS pixel, without cursors or hover. */
+  snapshot(scale = 2) {
+    this.exportScale = scale;
+    this.draw();
+    const c = document.createElement("canvas");
+    c.width = this.layer.width; c.height = this.layer.height;
+    c.getContext("2d").drawImage(this.layer, 0, 0);
+    this.exportScale = 0;
+    this.draw();
+    return c;
   }
   hideTip() { this.tip.style.display = "none"; }
   destroy() { this.ro.disconnect(); this.el.remove(); }
@@ -558,7 +569,13 @@ export class Scatter extends Base {
       drag = [e.offsetX, e.offsetY];
       this.draw();
     });
-    const end = () => { drag = null; };
+    let down = null;
+    c.addEventListener("pointerdown", (e) => { down = [e.offsetX, e.offsetY]; });
+    const end = (e) => {
+      drag = null;
+      if (e.type === "pointerup" && down && this.map && this.opts.onPick && Math.hypot(e.offsetX - down[0], e.offsetY - down[1]) < 5) this.opts.onPick(...this.map.inv(e.offsetX, e.offsetY));
+      down = null;
+    };
     c.addEventListener("pointerup", end); c.addEventListener("pointercancel", end);
     c.addEventListener("pointerleave", () => this.hideTip());
     c.addEventListener("wheel", (e) => {

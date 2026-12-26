@@ -14,7 +14,7 @@ export const VIEWS = [
   { id: "butterfly", title: "Butterfly Effect", short: "Butterfly", sub: "Sensitive dependence on initial conditions", icon: I('<path d="M12 6v14M12 9C9 3 3 4 4 10c1 4 5 4 8 2M12 9c3-6 9-5 8 1-1 4-5 4-8 2M12 13c-3 0-6 2-5 5s4 1 5-2M12 13c3 0 6 2 5 5s-4 1-5-2"/>') },
   { id: "fractal", title: "Fractal Explorer", short: "Fractals", sub: "Initial-condition maps", icon: I('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h9V3M12 12h9M12 12v9M7.5 7.5h0M16.5 16.5h0"/>') },
   { id: "phase", title: "Phase Space", short: "Phase", sub: "Portraits, Poincaré sections, spectra", icon: I('<ellipse cx="12" cy="12" rx="9" ry="5"/><ellipse cx="12" cy="12" rx="5" ry="2.5"/><path d="M12 3v18"/>') },
-  { id: "lab", title: "Physics Lab", short: "Lab", sub: "Integrators, modes, Lyapunov, sweeps", icon: I('<path d="M9 3h6M10 3v6L4 20h16L14 9V3"/><path d="M7 15h10"/>') },
+  { id: "lab", title: "Physics Lab", short: "Lab", sub: "Guided experiments", icon: I('<path d="M9 3h6M10 3v6L4 20h16L14 9V3"/><path d="M7 15h10"/>') },
   { id: "experiments", title: "Experiments", short: "Notebook", sub: "Reproducible experiment notebook", icon: I('<path d="M5 4h11l3 3v13H5z"/><path d="M8 9h8M8 13h8M8 17h5"/>') },
   { id: "gallery", title: "Gallery", short: "Gallery", sub: "Saved artworks with exact configurations", icon: I('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-8 8"/>') },
   { id: "export", title: "Export Studio", short: "Export", sub: "GIF, MP4, WebM, PNG, SVG, CSV, JSON", icon: I('<path d="M12 3v12M7 8l5-5 5 5M5 21h14"/>') },
