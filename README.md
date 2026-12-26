@@ -42,10 +42,10 @@ python -m pendulum_sim map --res 300 -o flip-map.png
 | **Physics** | Lagrangian equations of motion, viscous damping, sinusoidal driving, energy balance, angular momentum, complex-step Jacobian. Separate models: moving pivot and N-link (triple) pendulum |
 | **Integrators** | RK4 (scalar fast path plus a vectorized batch path), RK45 and DOP853 with dense output and event location |
 | **Chaos analysis** | Lyapunov exponents and full spectrum (validated on Lorenz), predictability horizons, Poincaré sections with root-found crossings, normal modes, equilibrium stability, spectra, recurrence |
-| **Experiments** | Butterfly ensembles of 2–2000 pendulums with a numerical-error control, parallel cached chaos maps, 1D/2D parameter sweeps, bifurcation diagrams, side-by-side runs, integrator lab, 25 verified presets, 8 challenges with feedback, art search |
-| **Visuals** | Strictly monochrome: white on black (default) or black on white. Supersampled renderer with 12 trail modes, optional particles, 5 camera modes, motion blur and greyscale ramps; series are distinguished by tone and dash, never by hue |
+| **Experiments** | Butterfly ensembles of 2–2000 pendulums with a numerical-error control, a live swarm of up to 20,000, throwing a mass by hand, plain-language notes on each run, parallel cached chaos maps with a GPU preview, 1D/2D parameter sweeps, bifurcation diagrams, side-by-side runs, integrator lab, 25 verified presets, 8 challenges with feedback, art search |
+| **Visuals** | Dashboard in dark or light with a choice of accent colour (lavender by default); command-line and Python renders stay strictly monochrome, white on black or black on white. Supersampled renderer with 12 trail modes, optional particles, 5 camera modes, motion blur and greyscale ramps; series are distinguished by tone and dash, never by hue |
 | **Export** | GIF, MP4, WebM, PNG sequences, 4K, transparent PNG, SVG, publication figures, CSV with units, reproducible zip bundles |
-| **Engineering** | 273 tests, including an independent Euler–Lagrange check and the dashboard API; CI; benchmark suite; full documentation |
+| **Engineering** | 273 tests, including an independent Euler–Lagrange check and the dashboard API; 120 browser tests; CI; benchmark suite; full documentation |
 
 ## Gallery
 
@@ -120,7 +120,7 @@ Cancel button.
 </tr>
 </table>
 
-Prefer black on white? Every view has a light theme: [Playground in light mode](assets/screenshots/playground-light.png).
+Prefer a light background? Every view has a light theme: [Playground in light mode](assets/screenshots/playground-light.png).
 
 The app also includes an **Experiment Notebook** (tags, favourites, duplicate, JSON import and export,
 side-by-side comparison), an **Export Studio** (frame-exact GIF and MP4 through the server encoder,
